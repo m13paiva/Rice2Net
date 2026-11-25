@@ -14,3 +14,11 @@ npm-debug.log*
 # Operating System temporary files
 .DS_Store
 Thumbs.db
+
+# Desktop SQLite databases & release data packs (Priority 3+)
+desktop_data/
+*.db
+*.db-wal
+*.db-shm
+*.db.gz
+rice2net_coexpression_*.json.gz
