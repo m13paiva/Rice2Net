@@ -4,6 +4,26 @@ All notable changes to Rice2Net are listed here.
 
 ---
 
+## [2.0.1]
+
+### Added
+- **Cluster Merging in ORA Reports (`app/analyze.js`):**
+  - Added a **Merge into… / Merge** control directly to the right of **Delete Cluster** inside the ORA Report toolbar; merging combines all unique genes into the receiving cluster (keeping its name and color) and automatically re-runs ORA enrichment (supported in both backend and Static Web Demo modes).
+- **Interactive ORA Overlap Gene Popups (`app/analyze.js`, `server/community_discovery.js`, `app/static_analyze.js`):**
+  - Made both `X` (overlapping cluster genes) and `Y` (background genes belonging to the term) clickable in the ORA Report `Overlap (k/M)` column.
+  - Clicking `X` or `Y` opens a searchable gene list popup where every gene is clickable to open its full Node Details popup, with **Download Genes + Metadata (.tsv)** and **Download Gene List (.txt)** buttons at the top.
+
+### Changed
+- **Standardized Gene Identifier Display (`app/interactions.js`, `app/analyze.js`):**
+  - Standardized gene labels across edge hover tooltips, Edge Details headers, Node Details `CONNECTIONS`, and ORA gene lists/popups to consistently use the node `identifier` (`getNodeDisplayText`), matching the node hover tooltip.
+
+### Fixed
+- **Rogue Gene Two-State Visibility (`app/legends.js`, `app/graph.js`, `app/sim.js`, `app/filter.js`, `app/data.js`, `app/ui.js`, `app/interactions.js`, `app/exporters.js`, `app/analyze.js`):**
+  - Restricted the **Rogue Gene** legend toggle strictly to two states (**Shown** / **Hidden**).
+  - Fixed hiding rogue genes so all rogue nodes (including rogue targets) disappear cleanly from the plot, counts, quadtree, and exports when hidden, while preserving automatic default display of rogue targets when calculating a targeted subnetwork that includes rogue targets.
+
+---
+
 ## [2.0.0]
 
 ### Added

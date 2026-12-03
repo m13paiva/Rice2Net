@@ -125,6 +125,7 @@ async function buildAnnotationIndex(driver) {
   const allGenes = new Set();
   const idMap = new Map();
   const msuMap = new Map();
+  const geneInfoMap = new Map();
 
   const namespaces = {};
   for (const src of SOURCES) {
@@ -171,7 +172,7 @@ async function buildAnnotationIndex(driver) {
     // 1. Load all genes & build multi-format ID resolution lookup
     const geneRes = await session.run(`
       MATCH (g:Gene)
-      RETURN g.id AS id, g.msu_id AS msu_id, g.symbol AS symbol, g.identifier AS identifier
+      RETURN g.id AS id, g.msu_id AS msu_id, g.symbol AS symbol, g.identifier AS identifier, g.type AS type
     `);
 
     const registerAlias = (map, key, canonicalId) => {
@@ -215,6 +216,15 @@ async function buildAnnotationIndex(driver) {
           registerAlias(idMap, k.slice(2), canonical);
         }
       }
+
+      geneInfoMap.set(canonical, {
+        id: canonical,
+        rap_id: canonical,
+        identifier: identifier && identifier !== "." ? String(identifier).trim() : "",
+        symbol: symbol && symbol !== "." ? String(symbol).trim() : "",
+        msu_id: msu && msu !== "." ? String(msu).trim() : "",
+        originalType: r.get("type") || "Gene",
+      });
     }
 
     // 2. Load GO terms and GO DAG edges (IS_A / PART_OF) directly from Neo4j for true-path propagation
@@ -353,6 +363,7 @@ async function buildAnnotationIndex(driver) {
     anyAnnotatedGenes,
     idMap,
     msuMap,
+    geneInfoMap,
     namespaces,
     goDagEdgeCount,
     summary,
@@ -920,32 +931,100 @@ async function runOraForClusters(driver, payload) {
 }
 
 /**
- * Resolves exact overlapping graph gene IDs for a single (source, termId, clusterGenes) query.
- * Used for lazy gene expansion on DB-stored global clusters without duplicating gene arrays in Neo4j.
+ * Resolves gene lists for an ORA term in either:
+ *  - mode = "overlap" (default): the X genes present in `clusterGenes` belonging to (source, termId)
+ *  - mode = "term": the Y background genes belonging to (source, termId) under the active background scope
+ * Returns both gene IDs and lightweight display metadata (`identifier`, `symbol`, `msu_id`, `originalType`).
  */
 async function getOverlapGenesForTerm(driver, payload) {
   const source = String(payload.source || "").trim();
   const termId = String(payload.termId || "").trim();
+  const mode = String(payload.mode || "overlap").trim().toLowerCase() === "term" ? "term" : "overlap";
   const clusterGenes = Array.isArray(payload.clusterGenes) ? payload.clusterGenes : [];
+  const backgroundMode = ["none", "network", "custom"].includes(payload.backgroundMode)
+    ? payload.backgroundMode
+    : "network";
+  const backgroundGenes = Array.isArray(payload.backgroundGenes) ? payload.backgroundGenes : [];
 
-  if (!SOURCES.includes(source) || !termId || clusterGenes.length === 0) {
-    return { genes: [] };
+  if (!SOURCES.includes(source) || !termId) {
+    return { genes: [], geneInfo: [] };
   }
 
   const index = await getAnnotationIndex(driver);
   const ns = index.namespaces[source];
   const termSet = ns && ns.termToGenes.get(termId);
   if (!termSet || termSet.size === 0) {
-    return { genes: [] };
+    return { genes: [], geneInfo: [] };
   }
 
-  const matched = [];
-  for (let i = 0; i < clusterGenes.length; i++) {
-    const gid = String(clusterGenes[i]);
-    const canon = resolveGeneId(gid, index) || gid;
-    if (termSet.has(canon)) matched.push(gid);
+  const buildInfo = (displayId, canon) => {
+    const dbInfo = index.geneInfoMap && index.geneInfoMap.get(canon);
+    return {
+      id: displayId,
+      rap_id: canon,
+      identifier: (dbInfo && dbInfo.identifier) || "",
+      symbol: (dbInfo && dbInfo.symbol) || "",
+      msu_id: (dbInfo && dbInfo.msu_id) || "",
+      originalType: (dbInfo && dbInfo.originalType) || "Gene",
+    };
+  };
+
+  // Optional custom background restriction
+  let customBgCanonSet = null;
+  if (backgroundMode === "custom" && backgroundGenes.length > 0) {
+    customBgCanonSet = new Set();
+    for (let i = 0; i < backgroundGenes.length; i++) {
+      const tok = String(backgroundGenes[i] || "").trim();
+      if (!tok) continue;
+      const canon = resolveGeneId(tok, index) || tok;
+      customBgCanonSet.add(canon);
+    }
   }
-  return { genes: matched };
+
+  const seenCanon = new Set();
+  const matched = [];
+  const geneInfo = [];
+
+  if (mode === "term") {
+    if (backgroundMode === "none" || backgroundGenes.length === 0) {
+      termSet.forEach((canon) => {
+        if (seenCanon.has(canon)) return;
+        seenCanon.add(canon);
+        matched.push(canon);
+        geneInfo.push(buildInfo(canon, canon));
+      });
+    } else {
+      for (let i = 0; i < backgroundGenes.length; i++) {
+        const gid = String(backgroundGenes[i] || "").trim();
+        if (!gid) continue;
+        const canon = resolveGeneId(gid, index) || gid;
+        if (seenCanon.has(canon) || !termSet.has(canon)) continue;
+        seenCanon.add(canon);
+        matched.push(gid);
+        geneInfo.push(buildInfo(gid, canon));
+      }
+    }
+  } else {
+    if (clusterGenes.length === 0) {
+      return { genes: [], geneInfo: [] };
+    }
+    for (let i = 0; i < clusterGenes.length; i++) {
+      const gid = String(clusterGenes[i] || "").trim();
+      if (!gid) continue;
+      const canon = resolveGeneId(gid, index) || gid;
+      if (seenCanon.has(canon) || !termSet.has(canon)) continue;
+      if (customBgCanonSet && !customBgCanonSet.has(canon)) continue;
+      seenCanon.add(canon);
+      matched.push(gid);
+      geneInfo.push(buildInfo(gid, canon));
+    }
+  }
+
+  return {
+    genes: matched,
+    geneInfo,
+    totalTermGenomeSize: termSet.size,
+  };
 }
 
 module.exports = {

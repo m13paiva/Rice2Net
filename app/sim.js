@@ -437,7 +437,7 @@ window.draw = function () {
         const n = nodes[i];
         if (n.isDummy || String(n.id).startsWith("__dummy")) continue;
         if (!!n.isTarget !== isTargetPass) continue;
-        if (n.isRogue && !showRogue && !n.isTarget) continue;
+        if (n.isRogue && !showRogue) continue;
         if (n.color === transparentColor) continue;
         if (n.x == null || n.y == null) continue;
 
@@ -474,7 +474,7 @@ window.draw = function () {
       const n = nodes[i];
       if (n.isDummy || String(n.id).startsWith("__dummy")) continue;
       if (!!n.isTarget !== isTargetPass) continue;
-      if (n.isRogue && !showRogue && !n.isTarget) continue;
+      if (n.isRogue && !showRogue) continue;
       if (n.color === transparentColor) continue;
       if (n.x == null || n.y == null) continue;
 

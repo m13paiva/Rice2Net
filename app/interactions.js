@@ -133,7 +133,7 @@ function onMouseMoveSelect(event) {
     (typeof window.isNodeInteractive === "function"
       ? window.isNodeInteractive(node)
       : node.color !== CONFIG.visuals.colors.Transparent &&
-        (!node.isRogue || VISIBILITY_STATE.Rogue || node.isTarget));
+        (!node.isRogue || VISIBILITY_STATE.Rogue));
   let needsRedraw = false;
 
   if (isInteractiveNode) {
@@ -171,9 +171,11 @@ function onMouseMoveSelect(event) {
         HOVERED_EDGE = edge;
 
         const isRegActive = window.isRegulationActive ? window.isRegulationActive() : (VISIBILITY_STATE.EdgeBoth ?? 0) > 0;
-        let ttext = `${edge.source.id} &mdash; ${edge.target.id}`;
+        let ttext = `${getNodeDisplayText(edge.source)} &mdash; ${getNodeDisplayText(edge.target)}`;
         if (isRegActive && edge.has_regulates && edge.clicked_src && edge.clicked_tgt) {
-            ttext = `${edge.clicked_src} &rarr; ${edge.clicked_tgt}`;
+            const srcNodeObj = String(edge.source.id) === String(edge.clicked_src) ? edge.source : edge.target;
+            const tgtNodeObj = String(edge.target.id) === String(edge.clicked_tgt) ? edge.target : edge.source;
+            ttext = `${getNodeDisplayText(srcNodeObj)} &rarr; ${getNodeDisplayText(tgtNodeObj)}`;
         }
         if (edge.sign) {
           ttext += ` [${edge.sign}]`;
@@ -229,7 +231,7 @@ function onClickSelect(event) {
     (typeof window.isNodeInteractive === "function"
       ? window.isNodeInteractive(node)
       : node.color !== CONFIG.visuals.colors.Transparent &&
-        (!node.isRogue || VISIBILITY_STATE.Rogue || node.isTarget));
+        (!node.isRogue || VISIBILITY_STATE.Rogue));
 
   if (isInteractiveNode) {
     showNodeDetails(node);
@@ -249,8 +251,33 @@ function onClickSelect(event) {
  * Programmatically selects a node by ID and opens its detail panel.
  * @param {string} id - Target node ID.
  */
-window.selectNode = function (id) {
-  const node = nodes.find((n) => n.id === id);
+window.selectNode = function (id, fallbackInfo = null) {
+  const strId = String(id);
+  let node = nodes.find((n) => String(n.id) === strId);
+  if (!node && typeof RAW_DATA !== "undefined" && Array.isArray(RAW_DATA.nodes)) {
+    node = RAW_DATA.nodes.find((n) => String(n.id) === strId);
+  }
+  if (!node) {
+    const info = fallbackInfo && typeof fallbackInfo === "object" ? fallbackInfo : {};
+    const origType = info.originalType || info.type || "Gene";
+    const stub = {
+      id: strId,
+      rap_id: info.rap_id || strId,
+      identifier: info.identifier || "",
+      symbol: info.symbol || "",
+      msu_id: info.msu_id || "",
+      originalType: origType,
+      deg: 0,
+      isRogue: true,
+      metadata: {},
+      keggDetail: [],
+      tfDetail: [],
+    };
+    if (typeof window.applyNodeTypeStyling === "function") {
+      window.applyNodeTypeStyling(stub);
+    }
+    node = stub;
+  }
   if (node) showNodeDetails(node);
 };
 
@@ -327,11 +354,11 @@ window.showEdgeDetails = async function (edge) {
   }
 
   document.getElementById("d-id").innerHTML = `
-    <div style="display:flex; align-items:center; justify-content:center; gap:8px; font-size:1.1rem; width: 100%;">
+    <div style="display:flex; align-items:center; justify-content:center; gap:8px; font-size:1.1rem; width: 100%; flex-wrap:wrap;">
       <span style="font-weight:bold; margin-right:5px;">Edge</span>
-      <span style="cursor:pointer; color:#4db8ff; text-decoration:none;" onclick="window.selectNode('${sourceObj.id}')" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'">${getIconHtml(sourceObj)} ${sourceObj.id}</span>
+      <span style="cursor:pointer; color:#4db8ff; text-decoration:none;" title="${sourceObj.id}" onclick="window.selectNode('${sourceObj.id}')" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'">${getIconHtml(sourceObj)} ${getNodeDisplayText(sourceObj)}</span>
       <span>${directionMarker}</span>
-      <span style="cursor:pointer; color:#4db8ff; text-decoration:none;" onclick="window.selectNode('${targetObj.id}')" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'">${getIconHtml(targetObj)} ${targetObj.id}</span>
+      <span style="cursor:pointer; color:#4db8ff; text-decoration:none;" title="${targetObj.id}" onclick="window.selectNode('${targetObj.id}')" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'">${getIconHtml(targetObj)} ${getNodeDisplayText(targetObj)}</span>
     </div>`;
 
   const weight = edge.weight !== undefined ? edge.weight : "1";
@@ -646,7 +673,7 @@ async function showNodeDetails(node) {
         : "";
       html += `
         <tr style="border-bottom:1px solid #333; cursor:pointer;" onclick="window.selectNode('${neighbor.id}')" onmouseover="this.style.background='rgba(255,255,255,0.1)'" onmouseout="this.style.background='transparent'">
-          <td style="padding:6px 4px;"><div style="${iconStyle2}"></div><span style="font-family:monospace;">${neighbor.id}</span></td>
+          <td style="padding:6px 4px;" title="${neighbor.id}"><div style="${iconStyle2}"></div><span>${getNodeDisplayText(neighbor)}</span></td>
           <td style="padding:6px 4px; text-align:right; opacity:0.7;">${weight}</td>
           ${zScoreCell}
           ${signCell}
@@ -778,7 +805,7 @@ canvas.addEventListener('contextmenu', (e) => {
     const wy = (my - transform.y) / transform.k;
     const node = quadtree.find(wx, wy, 10 / transform.k + 5);
 
-    if (node && node.color !== CONFIG.visuals.colors.Transparent && (!node.isRogue || VISIBILITY_STATE.Rogue || node.isTarget)) {
+    if (node && node.color !== CONFIG.visuals.colors.Transparent && (!node.isRogue || VISIBILITY_STATE.Rogue)) {
         const myId = String(node.id);
         const curAdj = RAW_DATA && RAW_DATA.adjacency ? RAW_DATA.adjacency : null;
 

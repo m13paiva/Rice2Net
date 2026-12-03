@@ -447,6 +447,10 @@ window.resetToFull = async function () {
     window.updateZScoreControlUI(ZSCORE_STATE.defaultThreshold);
   }
 
+  if (typeof VISIBILITY_STATE !== "undefined") {
+    VISIBILITY_STATE.Rogue = 0;
+  }
+
   if (simulation) simulation.stop();
 
   const text = document.getElementById("target-input").value;
@@ -750,6 +754,14 @@ window.runFilter = async function () {
       }
     }
   });
+
+  // Show rogue genes by default whenever a targeted subnetwork contains rogue targets
+  if (
+    subNodes.some((n) => n.isRogue) &&
+    typeof VISIBILITY_STATE !== "undefined"
+  ) {
+    VISIBILITY_STATE.Rogue = 2;
+  }
 
   RAW_DATA.workingNodes = subNodes;
   RAW_DATA.workingLinks = subgraphLinks;
