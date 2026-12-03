@@ -708,7 +708,7 @@ async function main() {
 
     if (typeof cacheMetaSnapshot === "function") cacheMetaSnapshot();
 
-    // Configure dynamic Z-Score filter bounds (default 1.28 when present, hidden when absent).
+    // Configure dynamic Z-Score filter bounds (default 1.00 when present, hidden when absent).
     // When Z-Score filtering is enabled, applyEdgeFilter() materializes only edges >= defaultThreshold
     // directly from RAW_DATA.links, avoiding redundant multi-million-edge allocations on startup.
     RAW_DATA.fullAdjacency = null;

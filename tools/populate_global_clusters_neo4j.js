@@ -2,11 +2,15 @@
 /**
  * populate_global_clusters_neo4j.js
  *
- * Populates the 8 curated global network functional clusters into Neo4j:
+ * Populates the 14 curated global network functional clusters into Neo4j directly
+ * from the curated layout export (global.json) and ORA table (community_discovery_ora_global_curated.tsv):
  *   - (:Cluster { id, name, color, order, size, markov_time, pval_threshold, background_mode, annotated_only })
- *   - (:Gene)-[:BELONGS_TO_CLUSTER]->(:Cluster)   (full gene memberships via deterministic Infomap mt=1.5)
+ *   - (:Gene)-[:BELONGS_TO_CLUSTER]->(:Cluster)
  *   - (:Cluster)-[:ENRICHED_IN { source, overlap, query_size, term_size, background_size, fold, p_value, p_adj }]->(term)
  *     pointing directly to existing :GOTerm, :MapMan, and :Pathway nodes for instant app startup.
+ *
+ * Usage:
+ *   node tools/populate_global_clusters_neo4j.js [global_json_path] [ora_tsv_path]
  */
 
 const fs = require("fs");
@@ -17,54 +21,172 @@ const serverDir = path.resolve(__dirname, "..", "server");
 const serverRequire = createRequire(path.join(serverDir, "package.json"));
 serverRequire("dotenv").config({ path: path.join(serverDir, ".env") });
 const neo4j = serverRequire("neo4j-driver");
-const { runCommunityDiscovery } = require(path.join(serverDir, "community_discovery"));
 
-const ORA_TSV_PATH = "/home/m13paiva/Downloads/community_discovery_ora.tsv";
+const GLOBAL_JSON_PATH =
+  process.argv[2] ||
+  process.env.GLOBAL_JSON_PATH ||
+  "/home/m13paiva/Desktop/final_nets/global.json";
+const ORA_TSV_PATH =
+  process.argv[3] ||
+  process.env.ORA_TSV_PATH ||
+  "/home/m13paiva/Desktop/ORA/community_discovery_ora_global_curated.tsv";
 
-const CURATED_CLUSTERS = [
-  { id: "cd_1", order: 1, name: "C1 - Translation", color: "#FF3B30" },
-  { id: "cd_2", order: 2, name: "C2 - External stimulus response", color: "#1A5FB4" },
-  { id: "cd_3", order: 3, name: "C3 - Photosynthesis", color: "#00FF40" },
-  { id: "cd_4", order: 4, name: "C4 - Cell wall organisation", color: "#FFD700" },
-  { id: "cd_5", order: 5, name: "C5 - Stress response & defense", color: "#FF00FF" },
-  { id: "cd_6", order: 6, name: "C6 - Transcriptional regulation", color: "#FF8C00" },
-  { id: "cd_7", order: 7, name: "C7 - Protein folding", color: "#63452C" },
-  { id: "cd_8", order: 8, name: "C8 - Photosystem II", color: "#26A269" },
-];
-
-const MARKOV_TIME = 1.5;
-const PVAL_THRESHOLD = 0.05;
-const BACKGROUND_MODE = "network";
-const ANNOTATED_ONLY = true;
-
-function parseTsvSummary(tsvPath) {
-  if (!fs.existsSync(tsvPath)) return null;
+function parseOraTsv(tsvPath) {
+  if (!fs.existsSync(tsvPath)) {
+    throw new Error(`ORA TSV file not found: ${tsvPath}`);
+  }
   const lines = fs.readFileSync(tsvPath, "utf8").trim().split(/\r?\n/);
+  if (lines.length < 2) {
+    throw new Error(`ORA TSV file has no data rows: ${tsvPath}`);
+  }
   const header = lines[0].split("\t");
   const byCid = new Map();
+
   for (let i = 1; i < lines.length; i++) {
     const cols = lines[i].split("\t");
     const row = Object.fromEntries(header.map((h, idx) => [h, cols[idx]]));
-    if (!byCid.has(row.Cluster_ID)) {
-      byCid.set(row.Cluster_ID, {
-        name: row.Cluster_Name,
+    const cid = String(row.Cluster_ID || "").trim();
+    if (!cid) continue;
+
+    if (!byCid.has(cid)) {
+      byCid.set(cid, {
+        name: String(row.Cluster_Name || "").trim(),
         size: parseInt(row.Cluster_Size, 10),
-        termCount: 0,
+        terms: [],
         overlapGenes: new Set(),
       });
     }
-    const entry = byCid.get(row.Cluster_ID);
-    entry.termCount++;
+
+    const entry = byCid.get(cid);
+    const overlap = parseInt(row.Overlap, 10);
+    const querySize = parseInt(row.Query_Size, 10);
+    const termSize = parseInt(row.Term_Size, 10);
+    const backgroundSize = parseInt(row.Background_Size, 10);
+    const pValue = Number(row.P_Value);
+    const pAdj = Number(row.P_Adjusted_BH);
+    const foldEnrichment = Number(row.Fold);
+
+    if (
+      !Number.isFinite(overlap) ||
+      !Number.isFinite(querySize) ||
+      !Number.isFinite(termSize) ||
+      !Number.isFinite(backgroundSize) ||
+      !Number.isFinite(pValue) ||
+      !Number.isFinite(pAdj) ||
+      !Number.isFinite(foldEnrichment)
+    ) {
+      throw new Error(`Invalid numeric ORA value on TSV line ${i + 1} (${cid} / ${row.Term_ID})`);
+    }
+
+    entry.terms.push({
+      source: String(row.Source || "").trim(),
+      termId: String(row.Term_ID || "").trim(),
+      termName: String(row.Term_Name || "").trim(),
+      overlap,
+      querySize,
+      termSize,
+      backgroundSize,
+      pValue,
+      pAdj,
+      foldEnrichment,
+    });
+
     (row.Overlap_Genes || "")
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean)
       .forEach((g) => entry.overlapGenes.add(g));
   }
+
   return byCid;
 }
 
+function loadCuratedClusters(jsonPath, tsvPath) {
+  if (!fs.existsSync(jsonPath)) {
+    throw new Error(`Global network JSON file not found: ${jsonPath}`);
+  }
+  const raw = JSON.parse(fs.readFileSync(jsonPath, "utf8"));
+  const clusterBlock = raw && raw.clusters;
+  if (!clusterBlock || !Array.isArray(clusterBlock.items) || clusterBlock.items.length === 0) {
+    throw new Error(`No clusters.items array found in ${jsonPath}`);
+  }
+
+  const meta = {
+    markovTime:
+      clusterBlock.markovTime !== undefined && clusterBlock.markovTime !== null
+        ? Number(clusterBlock.markovTime)
+        : 1,
+    pvalThreshold:
+      clusterBlock.pvalThreshold !== undefined && clusterBlock.pvalThreshold !== null
+        ? Number(clusterBlock.pvalThreshold)
+        : 0.05,
+    backgroundMode: String(clusterBlock.backgroundMode || "network"),
+    annotatedOnly: clusterBlock.annotatedOnly !== false,
+  };
+
+  const tsvByCid = parseOraTsv(tsvPath);
+  const seenIds = new Set();
+
+  const preparedClusters = clusterBlock.items.map((item, idx) => {
+    const id = String(item.id || "").trim();
+    const name = String(item.name || "").trim();
+    const color = String(item.color || "").trim();
+    const genes = Array.from(new Set((item.genes || []).map((g) => String(g).trim()).filter(Boolean)));
+
+    if (!id || !name || !color) {
+      throw new Error(`Cluster at index ${idx} is missing id, name, or color.`);
+    }
+    if (seenIds.has(id)) {
+      throw new Error(`Duplicate cluster id in JSON: ${id}`);
+    }
+    seenIds.add(id);
+
+    const tsvEntry = tsvByCid.get(id);
+    if (!tsvEntry) {
+      throw new Error(`Cluster ${id} ("${name}") not found in curated ORA TSV.`);
+    }
+    if (tsvEntry.name !== name) {
+      throw new Error(`Cluster name mismatch for ${id}: JSON "${name}" vs TSV "${tsvEntry.name}"`);
+    }
+    if (tsvEntry.size !== genes.length) {
+      throw new Error(
+        `Cluster size mismatch for ${id}: JSON ${genes.length} unique genes vs TSV ${tsvEntry.size}`
+      );
+    }
+
+    const geneSet = new Set(genes);
+    for (const og of tsvEntry.overlapGenes) {
+      if (!geneSet.has(og)) {
+        throw new Error(`Overlap gene ${og} from TSV is missing from JSON gene list of ${id}`);
+      }
+    }
+
+    return {
+      id,
+      order: idx + 1,
+      name,
+      color,
+      size: genes.length,
+      genes,
+      terms: tsvEntry.terms,
+    };
+  });
+
+  if (tsvByCid.size !== preparedClusters.length) {
+    const extra = [...tsvByCid.keys()].filter((cid) => !seenIds.has(cid));
+    throw new Error(`Curated ORA TSV contains extra Cluster_IDs not in JSON: ${extra.join(", ")}`);
+  }
+
+  return { meta, preparedClusters };
+}
+
 async function main() {
+  console.log(`Loading curated clusters from:\n  JSON: ${GLOBAL_JSON_PATH}\n  TSV:  ${ORA_TSV_PATH}`);
+  const { meta, preparedClusters } = loadCuratedClusters(GLOBAL_JSON_PATH, ORA_TSV_PATH);
+  console.log(
+    `Validated ${preparedClusters.length} clusters (mt=${meta.markovTime}, FDR<=${meta.pvalThreshold}, bg=${meta.backgroundMode}, annotatedOnly=${meta.annotatedOnly}) 100% between JSON and TSV.`
+  );
+
   const driver = neo4j.driver(
     process.env.NEO4J_URI || "bolt://127.0.0.1:7687",
     neo4j.auth.basic(
@@ -73,81 +195,12 @@ async function main() {
     )
   );
 
-  const readSession = driver.session({ defaultAccessMode: neo4j.session.READ });
-  let globalResult;
-
-  try {
-    console.log("Loading global network from Neo4j...");
-    const nRes = await readSession.run(
-      "MATCH (n:Gene) WHERE n.x IS NOT NULL RETURN n.id AS id"
-    );
-    const nodeIds = nRes.records.map((r) => r.get("id"));
-    const idToIdx = new Map(nodeIds.map((id, i) => [id, i]));
-
-    const eRes = await readSession.run(
-      "MATCH (a:Gene)-[r:INTERACTS_WITH]->(b:Gene) RETURN a.id AS s, b.id AS t, r.weight AS w"
-    );
-    const edges = [];
-    for (const r of eRes.records) {
-      const si = idToIdx.get(r.get("s"));
-      const ti = idToIdx.get(r.get("t"));
-      if (si !== undefined && ti !== undefined) {
-        edges.push([si, ti, r.get("w") ?? 1]);
-      }
-    }
-    console.log(`Running Infomap (mt=${MARKOV_TIME}) + ORA on ${nodeIds.length} nodes, ${edges.length} edges...`);
-
-    globalResult = await runCommunityDiscovery(driver, {
-      nodes: nodeIds,
-      edges,
-      markovTime: MARKOV_TIME,
-      backgroundMode: BACKGROUND_MODE,
-      annotatedOnly: ANNOTATED_ONLY,
-      pvalThreshold: PVAL_THRESHOLD,
-    });
-  } finally {
-    await readSession.close();
-  }
-
-  const discoveredById = new Map(globalResult.clusters.map((c) => [c.id, c]));
-  const tsvCheck = parseTsvSummary(ORA_TSV_PATH);
-
-  // Validate exact match against curated TSV before writing to Neo4j
-  const preparedClusters = CURATED_CLUSTERS.map((spec) => {
-    const disc = discoveredById.get(spec.id);
-    if (!disc) {
-      throw new Error(`Expected cluster ${spec.id} not found in Infomap output.`);
-    }
-    if (tsvCheck && tsvCheck.has(spec.id)) {
-      const t = tsvCheck.get(spec.id);
-      if (disc.size !== t.size || disc.terms.length !== t.termCount) {
-        throw new Error(
-          `Mismatch on ${spec.id}: size ${disc.size} vs ${t.size}, terms ${disc.terms.length} vs ${t.termCount}`
-        );
-      }
-      const gSet = new Set(disc.genes);
-      for (const og of t.overlapGenes) {
-        if (!gSet.has(og)) {
-          throw new Error(`Overlap gene ${og} missing from ${spec.id}`);
-        }
-      }
-    }
-    return {
-      ...spec,
-      size: disc.size,
-      genes: disc.genes,
-      terms: disc.terms,
-    };
-  });
-
-  console.log("Validated all 8 clusters 100% against community_discovery_ora.tsv.");
-
   const writeSession = driver.session({ defaultAccessMode: neo4j.session.WRITE });
   try {
     // 1. Clean existing Cluster nodes
     await writeSession.run("MATCH (c:Cluster) DETACH DELETE c");
 
-    // Ensure index/constraint on Cluster(id)
+    // Ensure unique constraint on Cluster(id)
     await writeSession.run(
       "CREATE CONSTRAINT cluster_id_unique IF NOT EXISTS FOR (c:Cluster) REQUIRE c.id IS UNIQUE"
     );
@@ -155,6 +208,8 @@ async function main() {
     // 2. Create Cluster nodes, gene memberships, and ENRICHED_IN edges
     let totalGeneEdges = 0;
     let totalOraEdges = 0;
+    const expectedGenes = preparedClusters.reduce((acc, c) => acc + c.genes.length, 0);
+    const expectedOra = preparedClusters.reduce((acc, c) => acc + c.terms.length, 0);
 
     for (const c of preparedClusters) {
       await writeSession.run(
@@ -177,14 +232,15 @@ async function main() {
           color: c.color,
           order: neo4j.int(c.order),
           size: neo4j.int(c.size),
-          markovTime: MARKOV_TIME,
-          pvalThreshold: PVAL_THRESHOLD,
-          backgroundMode: BACKGROUND_MODE,
-          annotatedOnly: ANNOTATED_ONLY,
+          markovTime: meta.markovTime,
+          pvalThreshold: meta.pvalThreshold,
+          backgroundMode: meta.backgroundMode,
+          annotatedOnly: meta.annotatedOnly,
         }
       );
 
       // Batch BELONGS_TO_CLUSTER edges
+      let clusterGeneEdges = 0;
       const GENE_BATCH = 2000;
       for (let i = 0; i < c.genes.length; i += GENE_BATCH) {
         const chunk = c.genes.slice(i, i + GENE_BATCH);
@@ -198,7 +254,13 @@ async function main() {
           `,
           { cid: c.id, geneIds: chunk }
         );
-        totalGeneEdges += res.records[0].get("created").toNumber();
+        clusterGeneEdges += res.records[0].get("created").toNumber();
+      }
+      totalGeneEdges += clusterGeneEdges;
+      if (clusterGeneEdges !== c.genes.length) {
+        throw new Error(
+          `Gene edge count mismatch on ${c.id}: created ${clusterGeneEdges} vs expected ${c.genes.length}`
+        );
       }
 
       // Split ORA terms by target Neo4j label
@@ -221,7 +283,12 @@ async function main() {
         if (t.source.startsWith("GO:")) goTerms.push(row);
         else if (t.source === "MapMan") mmTerms.push(row);
         else if (t.source === "KEGG") keggTerms.push(row);
+        else {
+          throw new Error(`Unsupported ORA source "${t.source}" on ${c.id} / ${t.termId}`);
+        }
       }
+
+      let clusterOraEdges = 0;
 
       if (goTerms.length > 0) {
         const r = await writeSession.run(
@@ -243,7 +310,7 @@ async function main() {
           `,
           { cid: c.id, rows: goTerms }
         );
-        totalOraEdges += r.records[0].get("created").toNumber();
+        clusterOraEdges += r.records[0].get("created").toNumber();
       }
 
       if (mmTerms.length > 0) {
@@ -266,7 +333,7 @@ async function main() {
           `,
           { cid: c.id, rows: mmTerms }
         );
-        totalOraEdges += r.records[0].get("created").toNumber();
+        clusterOraEdges += r.records[0].get("created").toNumber();
       }
 
       if (keggTerms.length > 0) {
@@ -289,17 +356,23 @@ async function main() {
           `,
           { cid: c.id, rows: keggTerms }
         );
-        totalOraEdges += r.records[0].get("created").toNumber();
+        clusterOraEdges += r.records[0].get("created").toNumber();
+      }
+
+      totalOraEdges += clusterOraEdges;
+      if (clusterOraEdges !== c.terms.length) {
+        throw new Error(
+          `ORA edge count mismatch on ${c.id}: created ${clusterOraEdges} vs expected ${c.terms.length}`
+        );
       }
 
       console.log(
-        `  Stored ${c.id} "${c.name}" (${c.color}): ${c.genes.length} genes, ${c.terms.length} ENRICHED_IN edges`
+        `  Stored [${c.order}] ${c.id} "${c.name}" (${c.color}): ${clusterGeneEdges} genes, ${clusterOraEdges} ENRICHED_IN edges`
       );
     }
 
-    const expectedOra = preparedClusters.reduce((acc, c) => acc + c.terms.length, 0);
     console.log(
-      `Done! Stored ${preparedClusters.length} clusters, ${totalGeneEdges} BELONGS_TO_CLUSTER edges, ${totalOraEdges}/${expectedOra} ENRICHED_IN edges.`
+      `Done! Stored ${preparedClusters.length} clusters, ${totalGeneEdges}/${expectedGenes} BELONGS_TO_CLUSTER edges, ${totalOraEdges}/${expectedOra} ENRICHED_IN edges.`
     );
   } finally {
     await writeSession.close();

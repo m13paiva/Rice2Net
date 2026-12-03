@@ -15,6 +15,7 @@
   let activeOraSourceFilter = "ALL";
   let isOraModalOpen = false;
   let lastCustomBackground = [];
+  let lastGlobalBackground = [];
   let lastVisibleBackgroundNodes = [];
   let oraGenesPopupState = null; // { title, subtitle, filenameBase, items, filterText, notice }
   let isInspectingGeneFromPopup = false;
@@ -144,12 +145,42 @@
     if (!bg) return "";
     const modeLabel =
       bg.mode === "none"
-        ? "No background (full genome)"
+        ? "All genes in rice genome"
+        : bg.mode === "global"
+        ? `Global network (${(bg.rawBackgroundSize || 0).toLocaleString()} genes)`
         : bg.mode === "custom"
         ? `Custom list (${(bg.rawBackgroundSize || 0).toLocaleString()} genes)`
         : `Visible network (${(bg.rawBackgroundSize || 0).toLocaleString()} genes)`;
     const scopeLabel = bg.annotatedOnly ? "annotated only" : "all genes";
     return `${modeLabel}, ${scopeLabel}`;
+  }
+
+  /**
+   * Returns all unique gene IDs connected in the global master network (RAW_DATA.links)
+   * under the currently active Z-Score threshold.
+   */
+  function extractGlobalNetworkGenesAtCurrentZScore() {
+    const masterLinks = (typeof RAW_DATA !== "undefined" && Array.isArray(RAW_DATA.links)) ? RAW_DATA.links : links;
+    const zEnabled = typeof ZSCORE_STATE !== "undefined" && ZSCORE_STATE.enabled;
+    const threshold = zEnabled ? ZSCORE_STATE.threshold : -Infinity;
+    const geneSet = new Set();
+
+    for (let i = 0; i < masterLinks.length; i++) {
+      const l = masterLinks[i];
+      if (!l) continue;
+      if (zEnabled) {
+        const zVal =
+          l.z_score !== undefined && l.z_score !== null && l.z_score !== ""
+            ? Number(l.z_score)
+            : null;
+        if (zVal === null || !Number.isFinite(zVal) || zVal < threshold) continue;
+      }
+      const sId = String(l.source?.id || l.source || "").trim();
+      const tId = String(l.target?.id || l.target || "").trim();
+      if (sId && !sId.startsWith("__dummy")) geneSet.add(sId);
+      if (tId && !tId.startsWith("__dummy")) geneSet.add(tId);
+    }
+    return Array.from(geneSet);
   }
 
   window.onBackgroundModeChange = function (mode) {
@@ -300,6 +331,7 @@
     }
 
     let customBackground = [];
+    let globalBackground = [];
     if (backgroundMode === "custom") {
       const rawText = bgCustomInput ? bgCustomInput.value : "";
       customBackground = window.parseRawTargets
@@ -311,6 +343,15 @@
       if (customBackground.length === 0) {
         window.updateCommunityDiscoverySummary(
           "Please enter or import at least one gene in the Custom list background.",
+          "error"
+        );
+        return;
+      }
+    } else if (backgroundMode === "global") {
+      globalBackground = extractGlobalNetworkGenesAtCurrentZScore();
+      if (globalBackground.length < 2) {
+        window.updateCommunityDiscoverySummary(
+          "No connected genes found in the global network at the current Z-Score threshold.",
           "error"
         );
         return;
@@ -350,6 +391,7 @@
         markovTime,
         backgroundMode,
         customBackground,
+        globalBackground,
         annotatedOnly,
         pvalThreshold,
       });
@@ -364,6 +406,7 @@
       CLUSTER_STATE.source = "discovered";
       CLUSTER_STATE.lastStats = response.stats || null;
       lastCustomBackground = backgroundMode === "custom" ? [...customBackground] : [];
+      lastGlobalBackground = backgroundMode === "global" ? [...globalBackground] : [];
       lastVisibleBackgroundNodes = [...visibleNodes];
 
       discovered.forEach((c, idx) => {
@@ -445,7 +488,11 @@
         ? Number(clusterBundle.pvalThreshold)
         : 0.05;
     const backgroundMode =
-      clusterBundle.backgroundMode === "none" ? "none" : "network";
+      clusterBundle.backgroundMode === "none"
+        ? "none"
+        : clusterBundle.backgroundMode === "global"
+        ? "global"
+        : "network";
     const annotatedOnly =
       clusterBundle.annotatedOnly !== undefined ? Boolean(clusterBundle.annotatedOnly) : true;
     const markovTime =
@@ -579,6 +626,7 @@
           nodes: activeNodeIds,
           clusters: preparedForOra,
           backgroundMode,
+          globalBackground: backgroundMode === "global" ? extractGlobalNetworkGenesAtCurrentZScore() : [],
           annotatedOnly,
           pvalThreshold,
         });
@@ -792,6 +840,12 @@
           ],
           backgroundMode,
           customBackground: backgroundMode === "custom" ? lastCustomBackground : [],
+          globalBackground:
+            backgroundMode === "global"
+              ? lastGlobalBackground.length > 0
+                ? lastGlobalBackground
+                : extractGlobalNetworkGenesAtCurrentZScore()
+              : [],
           annotatedOnly,
           pvalThreshold,
         };
@@ -1081,7 +1135,14 @@
         mode: "overlap",
         clusterGenes: cluster.genes,
         backgroundMode,
-        backgroundGenes: backgroundMode === "custom" ? lastCustomBackground : [],
+        backgroundGenes:
+          backgroundMode === "custom"
+            ? lastCustomBackground
+            : backgroundMode === "global"
+            ? lastGlobalBackground.length > 0
+              ? lastGlobalBackground
+              : extractGlobalNetworkGenesAtCurrentZScore()
+            : [],
       });
       term.genes = Array.isArray(res && res.genes) ? res.genes : [];
       if (Array.isArray(res && res.geneInfo)) term._geneInfo = res.geneInfo;
@@ -1269,11 +1330,14 @@
     let backgroundGenes = [];
     if (backgroundMode === "custom") {
       backgroundGenes = lastCustomBackground;
+    } else if (backgroundMode === "global") {
+      backgroundGenes =
+        lastGlobalBackground.length > 0
+          ? lastGlobalBackground
+          : extractGlobalNetworkGenesAtCurrentZScore();
     } else if (backgroundMode === "network") {
       if (lastVisibleBackgroundNodes.length > 0) {
         backgroundGenes = lastVisibleBackgroundNodes;
-      } else if (typeof RAW_DATA !== "undefined" && Array.isArray(RAW_DATA.nodes) && CLUSTER_STATE.source === "db") {
-        backgroundGenes = extractVisibleSubgraph().visibleNodes;
       } else {
         backgroundGenes = extractVisibleSubgraph().visibleNodes;
       }
