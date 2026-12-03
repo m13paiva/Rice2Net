@@ -412,7 +412,7 @@ window.toggleType = function (type) {
     if (current === true) current = 2;
     if (current === false) current = 0;
 
-    if (type === "Gene") {
+    if (type === "Gene" || type === "Rogue") {
       VISIBILITY_STATE[type] = current === 2 ? 0 : 2;
     } else {
       VISIBILITY_STATE[type] = current === 2 ? 1 : current === 1 ? 0 : 2;

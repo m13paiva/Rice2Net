@@ -14,6 +14,10 @@
   let activeOraClusterId = null;
   let activeOraSourceFilter = "ALL";
   let isOraModalOpen = false;
+  let lastCustomBackground = [];
+  let lastVisibleBackgroundNodes = [];
+  let oraGenesPopupState = null; // { title, subtitle, filenameBase, items, filterText, notice }
+  let isInspectingGeneFromPopup = false;
 
   // Multi-parameter ORA sort chain (primary -> secondary -> tertiary)
   const ORA_SORT_FIELDS = [
@@ -175,7 +179,7 @@
     for (let i = 0; i < nodes.length; i++) {
       const n = nodes[i];
       if (!n || n.isDummy || String(n.id).startsWith("__dummy")) continue;
-      if (n.isRogue && !VISIBILITY_STATE.Rogue && !n.isTarget) continue;
+      if (n.isRogue && !VISIBILITY_STATE.Rogue) continue;
       if (n.color === CONFIG.visuals.colors.Transparent) continue;
       const id = String(n.id);
       if (!idToIdx.has(id)) {
@@ -359,6 +363,8 @@
       CLUSTER_STATE.byId.clear();
       CLUSTER_STATE.source = "discovered";
       CLUSTER_STATE.lastStats = response.stats || null;
+      lastCustomBackground = backgroundMode === "custom" ? [...customBackground] : [];
+      lastVisibleBackgroundNodes = [...visibleNodes];
 
       discovered.forEach((c, idx) => {
         const id = String(c.id || `cd_${idx + 1}`);
@@ -555,8 +561,8 @@
     if (typeof window.reapplyColors === "function") window.reapplyColors();
     window.updateCommunityDiscoverySummary();
 
-    // Run ORA-only on the imported clusters via backend
-    if (window.RICE2NET_API && !window.RICE2NET_API.isDemoMode()) {
+    // Run ORA-only on the imported clusters (works in both backend and static Web Demo modes)
+    if (window.RICE2NET_API && typeof window.RICE2NET_API.runOra === "function") {
       const loader = document.getElementById("loader");
       const loaderText = document.getElementById("loader-text");
       const progressBar = document.getElementById("progress-bar");
@@ -702,6 +708,145 @@
     if (isOraModalOpen && CLUSTER_STATE.legend.length > 0) {
       renderOraModalContent();
     }
+  };
+
+  /**
+   * Merges `sourceClusterId` into `targetClusterId`.
+   * The receiving target cluster keeps its name and color, absorbs all unique genes
+   * from the source cluster, and refreshes its ORA enrichment table.
+   */
+  window.mergeClusterInto = async function (sourceClusterId, targetClusterId) {
+    const srcId = String(sourceClusterId || "");
+    const dstId = String(targetClusterId || "");
+    if (!srcId || !dstId || srcId === dstId) return;
+
+    const src = CLUSTER_STATE.byId.get(srcId);
+    const dst = CLUSTER_STATE.byId.get(dstId);
+    if (!src || !dst) return;
+
+    const mergeBtn = document.getElementById("ora-merge-btn");
+    const mergeSel = document.getElementById("ora-merge-target-select");
+    if (mergeBtn) {
+      mergeBtn.disabled = true;
+      mergeBtn.textContent = "Merging...";
+    }
+    if (mergeSel) mergeSel.disabled = true;
+
+    try {
+      const mergedGeneSet = new Set([
+        ...(Array.isArray(dst.genes) ? dst.genes.map(String) : []),
+        ...(Array.isArray(src.genes) ? src.genes.map(String) : []),
+      ]);
+      const mergedGenes = Array.from(mergedGeneSet);
+
+      dst.genes = mergedGenes;
+      dst.count = mergedGenes.length;
+      dst.size = mergedGenes.length;
+
+      // Remap source cluster genes in CLUSTER_STATE.data to receiving target cluster
+      for (const [geneId, assignedId] of CLUSTER_STATE.data.entries()) {
+        if (assignedId === srcId) {
+          CLUSTER_STATE.data.set(geneId, dstId);
+        }
+      }
+      mergedGenes.forEach((gid) => {
+        CLUSTER_STATE.data.set(String(gid), dstId);
+      });
+
+      const wasActive = CLUSTER_STATE.active.has(dstId) || CLUSTER_STATE.active.has(srcId);
+      CLUSTER_STATE.byId.delete(srcId);
+      CLUSTER_STATE.active.delete(srcId);
+      CLUSTER_STATE.legend = CLUSTER_STATE.legend.filter((c) => c.id !== srcId);
+      if (wasActive) CLUSTER_STATE.active.add(dstId);
+
+      // Keep merged customized clusters active across filters/exports
+      CLUSTER_STATE.source = "discovered";
+      activeOraClusterId = dstId;
+
+      // Re-run ORA-only on the merged cluster using current background/threshold settings
+      if (window.RICE2NET_API && typeof window.RICE2NET_API.runOra === "function") {
+        const stats = CLUSTER_STATE.lastStats || {};
+        const bgInfo = stats.background || {};
+        const backgroundMode = bgInfo.mode || "network";
+        const annotatedOnly = bgInfo.annotatedOnly !== undefined ? Boolean(bgInfo.annotatedOnly) : true;
+        const pvalThreshold =
+          stats.pvalThreshold !== undefined && stats.pvalThreshold !== null
+            ? Number(stats.pvalThreshold)
+            : parseFloat(document.getElementById("cd-pval-threshold")?.value) || 0.05;
+
+        const visibleNodes =
+          lastVisibleBackgroundNodes.length > 0
+            ? lastVisibleBackgroundNodes
+            : extractVisibleSubgraph().visibleNodes;
+
+        const oraPayload = {
+          nodes: visibleNodes,
+          clusters: [
+            {
+              id: dst.id,
+              name: dst.name,
+              color: dst.color,
+              customColor: dst.customColor,
+              genes: dst.genes,
+            },
+          ],
+          backgroundMode,
+          customBackground: backgroundMode === "custom" ? lastCustomBackground : [],
+          annotatedOnly,
+          pvalThreshold,
+        };
+
+        try {
+          const oraRes = await window.RICE2NET_API.runOra(oraPayload);
+          const updated =
+            oraRes && Array.isArray(oraRes.clusters)
+              ? oraRes.clusters.find((c) => String(c.id) === dstId) || oraRes.clusters[0]
+              : null;
+          if (updated) {
+            dst.terms = Array.isArray(updated.terms) ? updated.terms : [];
+            dst.termsCount = dst.terms.length;
+            dst.topTerm = dst.terms.length > 0 ? dst.terms[0] : null;
+          }
+          if (CLUSTER_STATE.lastStats) {
+            CLUSTER_STATE.lastStats.enrichedClustersCount = CLUSTER_STATE.legend.filter(
+              (c) => (c.terms && c.terms.length > 0) || c.termsCount > 0
+            ).length;
+          }
+        } catch (err) {
+          console.warn("ORA refresh after cluster merge failed:", err);
+        }
+      }
+
+      if (typeof window.updateClusterAvailability === "function") {
+        window.updateClusterAvailability();
+      }
+      if (typeof window.reapplyColors === "function") {
+        window.reapplyColors();
+      }
+      if (typeof window.renderClusterLegend === "function") {
+        window.renderClusterLegend();
+      }
+      window.updateCommunityDiscoverySummary();
+      if (isOraModalOpen) {
+        renderOraModalContent();
+      }
+    } finally {
+      if (mergeBtn) {
+        mergeBtn.disabled = false;
+        mergeBtn.textContent = "Merge";
+      }
+      if (mergeSel) mergeSel.disabled = false;
+    }
+  };
+
+  window.mergeClusterIntoSelected = function (sourceClusterId) {
+    const sel = document.getElementById("ora-merge-target-select");
+    const targetId = sel ? sel.value : "";
+    if (!targetId) {
+      if (sel) sel.focus();
+      return;
+    }
+    window.mergeClusterInto(sourceClusterId, targetId);
   };
 
   /**
@@ -859,18 +1004,51 @@
     return `<span style="font-family:monospace; color:#4db8ff;">${tid}</span>`;
   }
 
-  function renderGeneLinksHtml(geneList) {
+  function buildNodeLookupMap() {
+    const map = new Map();
+    if (typeof nodes !== "undefined" && Array.isArray(nodes)) {
+      for (let i = 0; i < nodes.length; i++) {
+        if (nodes[i] && nodes[i].id != null) map.set(String(nodes[i].id), nodes[i]);
+      }
+    }
+    if (typeof RAW_DATA !== "undefined" && Array.isArray(RAW_DATA.nodes)) {
+      for (let i = 0; i < RAW_DATA.nodes.length; i++) {
+        const n = RAW_DATA.nodes[i];
+        if (n && n.id != null && !map.has(String(n.id))) map.set(String(n.id), n);
+      }
+    }
+    return map;
+  }
+
+  function formatGeneLabel(geneId, nodeLookup = null, infoObj = null) {
+    const gid = String(geneId);
+    const graphNode = nodeLookup ? nodeLookup.get(gid) : null;
+    const candidate = graphNode || (infoObj && typeof infoObj === "object" ? { id: gid, ...infoObj } : { id: gid });
+    if (typeof window.getNodeDisplayText === "function") {
+      return window.getNodeDisplayText(candidate);
+    }
+    return candidate.identifier || candidate.symbol || gid;
+  }
+
+  function renderGeneLinksHtml(geneList, geneInfoList = null) {
     if (!Array.isArray(geneList) || geneList.length === 0) {
       return `<span style="opacity:0.6; font-size:0.76rem;">No overlapping genes resolved.</span>`;
     }
+    const nodeLookup = buildNodeLookupMap();
+    const infoById = new Map();
+    if (Array.isArray(geneInfoList)) {
+      geneInfoList.forEach((info) => {
+        if (info && info.id) infoById.set(String(info.id), info);
+      });
+    }
     const geneLinks = geneList
       .slice(0, 60)
-      .map(
-        (gid) =>
-          `<span style="font-family:monospace; font-size:0.78rem; color:#4db8ff; cursor:pointer; margin-right:6px;" onclick="window.inspectGeneFromOra('${escapeHtml(
-            gid
-          )}')">${escapeHtml(gid)}</span>`
-      )
+      .map((gid) => {
+        const display = formatGeneLabel(gid, nodeLookup, infoById.get(String(gid)));
+        return `<span title="${escapeHtml(gid)}" style="font-size:0.78rem; color:#4db8ff; cursor:pointer; margin-right:8px;" onclick="window.inspectGeneFromOra('${escapeHtml(
+          gid
+        )}')">${escapeHtml(display)}</span>`;
+      })
       .join("");
     const moreNote =
       geneList.length > 60
@@ -894,15 +1072,456 @@
     targetDiv.innerHTML = `<span style="opacity:0.6; font-size:0.76rem;">Loading genes...</span>`;
 
     try {
+      const stats = CLUSTER_STATE.lastStats || {};
+      const bgInfo = stats.background || {};
+      const backgroundMode = bgInfo.mode || "network";
       const res = await window.RICE2NET_API.getTermGenes({
         source: term.source,
         termId: term.termId,
+        mode: "overlap",
         clusterGenes: cluster.genes,
+        backgroundMode,
+        backgroundGenes: backgroundMode === "custom" ? lastCustomBackground : [],
       });
       term.genes = Array.isArray(res && res.genes) ? res.genes : [];
-      targetDiv.innerHTML = renderGeneLinksHtml(term.genes);
+      if (Array.isArray(res && res.geneInfo)) term._geneInfo = res.geneInfo;
+      targetDiv.innerHTML = renderGeneLinksHtml(term.genes, term._geneInfo);
     } catch (err) {
       targetDiv.innerHTML = `<span style="color:#ff8a80; font-size:0.76rem;">Could not load overlap genes.</span>`;
+    }
+  };
+
+  function ensureOraGenesPopupDom() {
+    let overlay = document.getElementById("ora-genes-overlay");
+    let modal = document.getElementById("ora-genes-modal");
+    if (!overlay) {
+      overlay = document.createElement("div");
+      overlay.id = "ora-genes-overlay";
+      overlay.addEventListener("click", () => window.closeOraTermGenesPopup());
+      document.body.appendChild(overlay);
+    }
+    if (!modal) {
+      modal = document.createElement("div");
+      modal.id = "ora-genes-modal";
+      document.body.appendChild(modal);
+    }
+    return { overlay, modal };
+  }
+
+  function renderOraGenesPopup() {
+    const modal = document.getElementById("ora-genes-modal");
+    if (!modal || !oraGenesPopupState) return;
+
+    const st = oraGenesPopupState;
+    const query = String(st.filterText || "").trim().toLowerCase();
+    const filtered = query
+      ? st.items.filter(
+          (item) =>
+            item.displayName.toLowerCase().includes(query) ||
+            item.id.toLowerCase().includes(query) ||
+            (item.msu_id && item.msu_id.toLowerCase().includes(query)) ||
+            (item.originalType && item.originalType.toLowerCase().includes(query))
+        )
+      : st.items;
+
+    const rowsHtml =
+      filtered.length > 0
+        ? filtered
+            .map((item, idx) => {
+              const spec = window.getTypeVisualSpec
+                ? window.getTypeVisualSpec(item.originalType || "Gene")
+                : { shape: "circle", color: CONFIG.visuals.colors.Gene, hollow: true, label: "Gene" };
+              const bg = spec.hollow ? "transparent" : spec.color;
+              let iconStyle = `display:inline-block; width:10px; height:10px; margin-right:8px; background-color:${bg}; border:1.5px solid ${spec.color}; box-sizing:border-box; flex-shrink:0;`;
+              iconStyle +=
+                spec.shape === "diamond"
+                  ? " transform: rotate(45deg);"
+                  : " border-radius: 50%;";
+              const secondaryParts = [];
+              if (item.id && item.id !== item.displayName) secondaryParts.push(item.id);
+              if (item.msu_id && item.msu_id !== "." && item.msu_id !== item.displayName) {
+                secondaryParts.push(item.msu_id);
+              }
+              return `
+                <tr class="ora-gene-row" onclick="window.inspectGeneFromOraPopup(${item._idx})">
+                  <td>
+                    <div style="display:flex; align-items:center;">
+                      <span style="${iconStyle}"></span>
+                      <span class="ora-gene-primary-name">${escapeHtml(item.displayName)}</span>
+                    </div>
+                  </td>
+                  <td class="ora-gene-secondary-id">${escapeHtml(secondaryParts.join(" · ") || item.id)}</td>
+                  <td style="font-size:0.78rem; opacity:0.8; white-space:nowrap;">${escapeHtml(spec.label)}</td>
+                </tr>
+              `;
+            })
+            .join("")
+        : `<tr><td colspan="3" style="text-align:center; padding:16px; opacity:0.65;">${
+            st.loading ? "Loading genes..." : "No matching genes found."
+          }</td></tr>`;
+
+    const noticeHtml = st.notice
+      ? `<div style="font-size:0.78rem; padding:6px 10px; border-radius:4px; background:rgba(255,193,7,0.12); border:1px solid rgba(255,193,7,0.35); color:#ffd54f;">${escapeHtml(
+          st.notice
+        )}</div>`
+      : "";
+
+    modal.innerHTML = `
+      <div class="ora-genes-modal-header">
+        <div>
+          <div class="ora-genes-modal-title">
+            <span class="ora-source-badge" style="margin-right:6px;">${escapeHtml(st.source)}</span>
+            ${getTermLinkHtml({ source: st.source, termId: st.termId })}
+            <span style="margin-left:6px;">&mdash; ${escapeHtml(st.termName)}</span>
+          </div>
+          <div class="ora-genes-modal-subtitle">${escapeHtml(st.subtitle)}</div>
+        </div>
+        <button type="button" class="ora-genes-modal-close" onclick="window.closeOraTermGenesPopup()" title="Close">&times;</button>
+      </div>
+
+      <div class="ora-genes-modal-actions">
+        <button type="button" class="ora-small-btn" id="ora-genes-dl-tsv" ${
+          st.loading || st.items.length === 0 ? "disabled" : ""
+        } onclick="window.downloadOraPopupGenesTSV()">Download Genes + Metadata (.tsv)</button>
+        <button type="button" class="ora-small-btn" id="ora-genes-dl-txt" ${
+          st.loading || st.items.length === 0 ? "disabled" : ""
+        } onclick="window.downloadOraPopupGenesTXT()">Download Gene List (.txt)</button>
+        <input
+          type="text"
+          id="ora-genes-search-input"
+          class="ora-genes-search"
+          placeholder="Filter ${st.items.length.toLocaleString()} genes..."
+          value="${escapeHtml(st.filterText || "")}"
+          oninput="window.filterOraTermGenesPopup(this.value)"
+        />
+      </div>
+
+      ${noticeHtml}
+
+      <div class="ora-genes-modal-list">
+        <table class="ora-genes-table">
+          <thead>
+            <tr>
+              <th>Gene Identifier</th>
+              <th>IDs</th>
+              <th>Type</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  window.filterOraTermGenesPopup = function (val) {
+    if (!oraGenesPopupState) return;
+    oraGenesPopupState.filterText = String(val || "");
+    renderOraGenesPopup();
+    const inp = document.getElementById("ora-genes-search-input");
+    if (inp) {
+      inp.focus();
+      inp.setSelectionRange(inp.value.length, inp.value.length);
+    }
+  };
+
+  window.closeOraTermGenesPopup = function () {
+    const overlay = document.getElementById("ora-genes-overlay");
+    const modal = document.getElementById("ora-genes-modal");
+    if (overlay) overlay.style.display = "none";
+    if (modal) modal.style.display = "none";
+    oraGenesPopupState = null;
+    isInspectingGeneFromPopup = false;
+  };
+
+  window.inspectGeneFromOraPopup = function (itemIdx) {
+    if (!oraGenesPopupState || !Array.isArray(oraGenesPopupState.items)) return;
+    const item = oraGenesPopupState.items[itemIdx];
+    if (!item) return;
+
+    isInspectingGeneFromPopup = true;
+    const box = document.getElementById("detail-box");
+    const overlay = document.getElementById("detail-overlay");
+    if (overlay) overlay.style.zIndex = "299";
+    if (box) box.style.zIndex = "300";
+
+    if (typeof window.selectNode === "function") {
+      window.selectNode(item.id, item);
+    }
+  };
+
+  /**
+   * Opens the Gene List popup when clicking X (overlap) or Y (termSize) in the ORA Report.
+   * @param {string} clusterId - Active cluster ID.
+   * @param {number} termIdx - Index into cluster.terms.
+   * @param {"overlap"|"term"} mode - "overlap" for X (cluster ∩ term), "term" for Y (background ∩ term).
+   */
+  window.openOraTermGenesPopup = async function (clusterId, termIdx, mode = "overlap") {
+    const cluster = CLUSTER_STATE.byId.get(String(clusterId));
+    if (!cluster || !Array.isArray(cluster.terms)) return;
+    const term = cluster.terms[termIdx];
+    if (!term) return;
+
+    const isTermMode = mode === "term";
+    const stats = CLUSTER_STATE.lastStats || {};
+    const bgInfo = stats.background || {};
+    const backgroundMode = bgInfo.mode || "network";
+
+    let backgroundGenes = [];
+    if (backgroundMode === "custom") {
+      backgroundGenes = lastCustomBackground;
+    } else if (backgroundMode === "network") {
+      if (lastVisibleBackgroundNodes.length > 0) {
+        backgroundGenes = lastVisibleBackgroundNodes;
+      } else if (typeof RAW_DATA !== "undefined" && Array.isArray(RAW_DATA.nodes) && CLUSTER_STATE.source === "db") {
+        backgroundGenes = extractVisibleSubgraph().visibleNodes;
+      } else {
+        backgroundGenes = extractVisibleSubgraph().visibleNodes;
+      }
+    }
+
+    const safeTermFile = String(term.termId || "term").replace(/[^A-Za-z0-9_.-]+/g, "_");
+    const safeClusterFile = String(cluster.id || "cluster").replace(/[^A-Za-z0-9_.-]+/g, "_");
+
+    const { overlay, modal } = ensureOraGenesPopupDom();
+    oraGenesPopupState = {
+      source: term.source,
+      termId: term.termId,
+      termName: term.name || term.termId,
+      mode: isTermMode ? "term" : "overlap",
+      clusterId: cluster.id,
+      clusterName: cluster.name,
+      subtitle: isTermMode
+        ? `Loading ${term.termSize} background genes belonging to this term...`
+        : `Loading ${term.overlap} overlapping genes in ${cluster.name}...`,
+      filenameBase: isTermMode
+        ? `${safeTermFile}_term_genes`
+        : `${safeClusterFile}_${safeTermFile}_overlap_genes`,
+      items: [],
+      filterText: "",
+      loading: true,
+      notice: "",
+    };
+
+    overlay.style.display = "block";
+    modal.style.display = "flex";
+    renderOraGenesPopup();
+
+    try {
+      const res = await window.RICE2NET_API.getTermGenes({
+        source: term.source,
+        termId: term.termId,
+        mode: isTermMode ? "term" : "overlap",
+        clusterGenes: cluster.genes,
+        backgroundMode,
+        backgroundGenes,
+      });
+
+      const nodeLookup = buildNodeLookupMap();
+      const rawIds = Array.isArray(res && res.genes) ? res.genes : [];
+      const rawInfo = Array.isArray(res && res.geneInfo) ? res.geneInfo : [];
+      const infoById = new Map();
+      rawInfo.forEach((info) => {
+        if (info && info.id) infoById.set(String(info.id), info);
+      });
+
+      // Cache overlap genes on the term object too
+      if (!isTermMode) {
+        term.genes = rawIds;
+        if (rawInfo.length > 0) term._geneInfo = rawInfo;
+      }
+
+      const items = rawIds.map((gid) => {
+        const strId = String(gid);
+        const graphNode = nodeLookup.get(strId);
+        const info = infoById.get(strId) || {};
+        const merged = {
+          id: strId,
+          rap_id: (graphNode && graphNode.rap_id) || info.rap_id || strId,
+          identifier: (graphNode && graphNode.identifier) || info.identifier || "",
+          symbol: (graphNode && graphNode.symbol) || info.symbol || "",
+          msu_id: (graphNode && graphNode.msu_id) || info.msu_id || "",
+          originalType: (graphNode && graphNode.originalType) || info.originalType || "Gene",
+        };
+        merged.displayName = formatGeneLabel(strId, nodeLookup, merged);
+        return merged;
+      });
+
+      items.sort((a, b) =>
+        a.displayName.localeCompare(b.displayName, undefined, { numeric: true, sensitivity: "base" })
+      );
+      items.forEach((it, i) => {
+        it._idx = i;
+      });
+
+      if (!oraGenesPopupState) return; // User closed popup while loading
+      oraGenesPopupState.items = items;
+      oraGenesPopupState.loading = false;
+      oraGenesPopupState.subtitle = isTermMode
+        ? `${items.length.toLocaleString()} gene${items.length === 1 ? "" : "s"} in background belonging to ${term.termId}`
+        : `${items.length.toLocaleString()} overlapping gene${items.length === 1 ? "" : "s"} in ${cluster.name}`;
+
+      if (res && res.isPartialGenomeDemo && res.totalTermGenomeSize) {
+        oraGenesPopupState.notice = `Showing ${items.length.toLocaleString()} curated Web Demo genes out of ${Number(
+          res.totalTermGenomeSize
+        ).toLocaleString()} total genome-wide genes for this term.`;
+      }
+
+      renderOraGenesPopup();
+    } catch (err) {
+      console.error("Failed to load ORA term genes:", err);
+      if (!oraGenesPopupState) return;
+      oraGenesPopupState.loading = false;
+      oraGenesPopupState.subtitle = "Failed to load gene list.";
+      oraGenesPopupState.notice = err.message || "Could not retrieve genes for this term.";
+      renderOraGenesPopup();
+    }
+  };
+
+  window.downloadOraPopupGenesTXT = function () {
+    if (!oraGenesPopupState || !oraGenesPopupState.items.length) return;
+    const nodeLookup = buildNodeLookupMap();
+    const lines = oraGenesPopupState.items.map((item) => {
+      const n = nodeLookup.get(item.id) || item;
+      return window.getExportNodeId ? window.getExportNodeId(n) : item.id;
+    });
+    const blob = new Blob([lines.join("\n") + "\n"], { type: "text/plain" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${oraGenesPopupState.filenameBase}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  window.downloadOraPopupGenesTSV = async function () {
+    if (!oraGenesPopupState || !oraGenesPopupState.items.length) return;
+    const items = oraGenesPopupState.items;
+    const dlBtn = document.getElementById("ora-genes-dl-tsv");
+    const origText = dlBtn ? dlBtn.textContent : "";
+    if (dlBtn) {
+      dlBtn.disabled = true;
+      dlBtn.textContent = "Fetching metadata...";
+    }
+
+    try {
+      const isHttpMode = !window.RICE2NET_API || window.RICE2NET_API.getMode() === "http";
+      const batchSize = isHttpMode ? 500 : items.length;
+      const metaById = new Map();
+
+      for (let i = 0; i < items.length; i += batchSize) {
+        const chunk = items.slice(i, i + batchSize);
+        const ids = chunk.map((it) => String(it.rap_id || it.id));
+        try {
+          const res = await window.RICE2NET_API.getNodesMetadataBatch(ids);
+          const nodesById = (res && res.nodesById) || {};
+          chunk.forEach((it) => {
+            const key = String(it.rap_id || it.id);
+            if (nodesById[key]) metaById.set(it.id, nodesById[key]);
+            else if (nodesById[it.id]) metaById.set(it.id, nodesById[it.id]);
+          });
+        } catch (err) {
+          console.warn("Metadata batch failed during ORA gene export:", err);
+        }
+      }
+
+      const nodeLookup = buildNodeLookupMap();
+      const headers = [
+        "Gene_ID",
+        "Identifier",
+        "RAP_ID",
+        "MSU_ID",
+        "Symbol",
+        "Type",
+        "Cluster_ID",
+        "Cluster_Name",
+        "Full_Name",
+        "KEGG_Gene",
+        "TF_Transcripts",
+        "TF_Family",
+        "GO_Terms",
+        "KEGG_Pathways",
+        "MapMan_Bins",
+        "Uniprot_Entries",
+      ];
+
+      const cleanCell = (v) => String(v == null ? "" : v).replace(/[\t\r\n]+/g, " ");
+
+      const rows = [headers.join("\t")];
+      items.forEach((it) => {
+        const graphNode = nodeLookup.get(it.id) || it;
+        const d = metaById.get(it.id) || {};
+        const exportId = window.getExportNodeId ? window.getExportNodeId(graphNode) : it.id;
+
+        const cid = CLUSTER_STATE.data.get(it.id) || "";
+        const cObj = cid && CLUSTER_STATE.byId ? CLUSTER_STATE.byId.get(cid) : null;
+
+        let tfIds = "", tfFams = "";
+        if (Array.isArray(d.tfDetail) && d.tfDetail.length > 0) {
+          tfIds = Array.from(new Set(d.tfDetail.map((tf) => tf.id))).filter(Boolean).join(",");
+          tfFams = Array.from(new Set(d.tfDetail.map((tf) => tf.family))).filter(Boolean).join(",");
+        }
+
+        let goStr = "";
+        if (d.attributes && Array.isArray(d.attributes.GO) && d.attributes.GO.length > 0) {
+          goStr = Array.from(new Set(d.attributes.GO.map((g) => g.id))).filter(Boolean).join(",");
+        }
+
+        let keggStr = "";
+        if (Array.isArray(d.keggDetail) && d.keggDetail.length > 0) {
+          keggStr = Array.from(new Set(d.keggDetail.map((k) => k.code))).filter(Boolean).join(",");
+        }
+
+        let mapmanStr = "";
+        if (Array.isArray(d.mapmanPaths) && d.mapmanPaths.length > 0) {
+          const bins = new Set();
+          d.mapmanPaths.forEach((p) => {
+            if (Array.isArray(p)) p.forEach((node) => { if (node && node.bincode) bins.add(node.bincode); });
+          });
+          mapmanStr = Array.from(bins).filter(Boolean).join(",");
+        }
+
+        let uniprotStr = "";
+        if (Array.isArray(d.uniprotDetail) && d.uniprotDetail.length > 0) {
+          uniprotStr = Array.from(new Set(d.uniprotDetail.map((u) => u.entry))).filter(Boolean).join(",");
+        }
+
+        rows.push(
+          [
+            cleanCell(exportId),
+            cleanCell(d.identifier || it.identifier || it.displayName),
+            cleanCell(d.id || it.rap_id || it.id),
+            cleanCell(d.msu_id || it.msu_id || ""),
+            cleanCell(d.symbol || it.symbol || ""),
+            cleanCell(d.type || it.originalType || "Gene"),
+            cleanCell(cObj ? cObj.id : ""),
+            cleanCell(cObj ? cObj.name : ""),
+            cleanCell(d.full_name || ""),
+            cleanCell(d.kegg_gene || ""),
+            cleanCell(tfIds),
+            cleanCell(tfFams),
+            cleanCell(goStr),
+            cleanCell(keggStr),
+            cleanCell(mapmanStr),
+            cleanCell(uniprotStr),
+          ].join("\t")
+        );
+      });
+
+      const blob = new Blob([rows.join("\n")], { type: "text/tab-separated-values" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${oraGenesPopupState.filenameBase}_metadata.tsv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error("Failed to download ORA gene metadata TSV:", err);
+      alert("Failed to export gene metadata.");
+    } finally {
+      if (dlBtn) {
+        dlBtn.disabled = false;
+        dlBtn.textContent = origText || "Download Genes + Metadata (.tsv)";
+      }
     }
   };
 
@@ -1047,7 +1666,7 @@
         const barColor = foldRatioToColor(ratio);
 
         const hasPreloadedGenes = Array.isArray(t.genes);
-        const genesContent = hasPreloadedGenes ? renderGeneLinksHtml(t.genes) : "";
+        const genesContent = hasPreloadedGenes ? renderGeneLinksHtml(t.genes, t._geneInfo) : "";
         const onToggleAttr = hasPreloadedGenes
           ? ""
           : `ontoggle="window.loadTermOverlapGenes('${escapeHtml(selected.id)}', ${origIdx}, this)"`;
@@ -1060,10 +1679,15 @@
               <div>${escapeHtml(t.name)}</div>
               <details style="margin:4px 0 0 0; padding:0; border:none;" ${onToggleAttr}>
                 <summary style="font-size:0.75rem; color:#888; margin:0; font-weight:normal;">Genes (${t.overlap})</summary>
-                <div class="ora-genes-slot" style="margin-top:4px; line-height:1.5; word-break:break-all;">${genesContent}</div>
+                <div class="ora-genes-slot" style="margin-top:4px; line-height:1.5; word-break:break-word;">${genesContent}</div>
               </details>
             </td>
-            <td style="white-space:nowrap; font-family:monospace;">${t.overlap} / ${t.termSize} <span style="opacity:0.6; font-size:0.76rem;">(n=${t.querySize}, N=${t.backgroundSize})</span></td>
+            <td style="white-space:nowrap; font-family:monospace;">
+              <button type="button" class="ora-overlap-link" title="View ${t.overlap} overlapping genes in ${escapeHtml(selected.name)}" onclick="window.openOraTermGenesPopup('${escapeHtml(selected.id)}', ${origIdx}, 'overlap')">${t.overlap}</button>
+              <span style="opacity:0.6;">/</span>
+              <button type="button" class="ora-overlap-link" title="View ${t.termSize} background genes belonging to ${escapeHtml(t.termId)}" onclick="window.openOraTermGenesPopup('${escapeHtml(selected.id)}', ${origIdx}, 'term')">${t.termSize}</button>
+              <span style="opacity:0.6; font-size:0.76rem;">(n=${t.querySize}, N=${t.backgroundSize})</span>
+            </td>
             <td style="white-space:nowrap; font-family:monospace;">${formatPValue(t.pValue)}</td>
             <td style="white-space:nowrap; font-family:monospace; font-weight:bold;">${formatPValue(t.pAdj)}</td>
             <td class="ora-fold-cell">
@@ -1087,6 +1711,27 @@
     const mtSummary =
       stats.markovTime !== undefined && stats.markovTime !== null
         ? `<strong>Markov Time:</strong> ${escapeHtml(stats.markovTime)} &middot; `
+        : "";
+
+    const otherClusters = CLUSTER_STATE.legend.filter((c) => c.id !== selected.id);
+    const mergeControlHtml =
+      otherClusters.length > 0
+        ? `
+        <div class="ora-merge-group">
+          <select id="ora-merge-target-select" class="ora-sort-select ora-merge-select" title="Select cluster to merge into (keeps target name & color)">
+            <option value="">Merge into...</option>
+            ${otherClusters
+              .map(
+                (c) =>
+                  `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)} (${c.count})</option>`
+              )
+              .join("")}
+          </select>
+          <button type="button" id="ora-merge-btn" class="ora-small-btn ora-merge-btn" title="Merge this cluster into the selected cluster" onclick="window.mergeClusterIntoSelected('${escapeHtml(
+            selected.id
+          )}')">Merge</button>
+        </div>
+      `
         : "";
 
     contentEl.innerHTML = `
@@ -1128,6 +1773,7 @@
         <button type="button" class="ora-small-btn ora-danger" onclick="window.deleteCluster('${escapeHtml(
           selected.id
         )}')">Delete Cluster</button>
+        ${mergeControlHtml}
       </div>
 
       <div class="ora-source-filters">${filterChipsHtml}</div>
@@ -1391,7 +2037,19 @@
     const origClose = window.closeDetails;
     if (typeof origClose === "function") {
       window.closeDetails = function () {
+        if (isInspectingGeneFromPopup && oraGenesPopupState) {
+          isInspectingGeneFromPopup = false;
+          const box = document.getElementById("detail-box");
+          const overlay = document.getElementById("detail-overlay");
+          if (overlay) overlay.style.zIndex = "";
+          if (box) box.style.zIndex = "";
+          if (isOraModalOpen) {
+            renderOraModalContent();
+            return;
+          }
+        }
         isOraModalOpen = false;
+        window.closeOraTermGenesPopup();
         return origClose.apply(this, arguments);
       };
     }

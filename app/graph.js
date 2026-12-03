@@ -112,24 +112,21 @@ window.reapplyColors = function () {
     }
     n.isTarget = isTargetMatched;
 
-    // Evaluate isolated/rogue node visibility
+    // Evaluate isolated/rogue node visibility (2-state: shown vs hidden)
     let rogueState = VISIBILITY_STATE.Rogue;
     if (rogueState === true) rogueState = 2;
     if (rogueState === false) rogueState = 0;
 
     if (n.isRogue) {
-      if (isTargetMatched) {
+      if (rogueState === 0) {
+        isVisible = false;
+      } else if (isTargetMatched) {
         isVisible = targetState > 0;
         isHighlighted = targetState === 2;
-      } else if (rogueState === 0) {
-        isVisible = false;
       } else if (state === 0) {
         isVisible = false;
       } else {
         isVisible = true;
-        if (rogueState === 1) {
-          isHighlighted = false;
-        }
       }
       if (isVisible) finalLabel += " (Rogue)";
     }
@@ -200,7 +197,7 @@ window.autoFit = function () {
     if (n.isDummy || String(n.id).startsWith("__dummy")) continue;
     if (n.x == null || n.y == null) continue;
     if (n.color === CONFIG.visuals.colors.Transparent) continue;
-    if (n.isRogue && !VISIBILITY_STATE.Rogue && !n.isTarget) continue;
+    if (n.isRogue && !VISIBILITY_STATE.Rogue) continue;
 
     hasVisible = true;
     if (n.x < minX) minX = n.x;

@@ -275,6 +275,7 @@
       allGenes: allDemoGenes,
       genomeTotalGenes: Number(raw.genomeTotalGenes || allDemoGenes.size),
       goDagPropagated: Boolean(raw.goDagPropagated),
+      aliases: raw.aliases || {},
       idMap,
       msuMap,
       namespaces,
@@ -780,23 +781,108 @@
   async function getTermGenes(demoBase, payload) {
     const source = String(payload.source || "").trim();
     const termId = String(payload.termId || "").trim();
+    const mode = String(payload.mode || "overlap").trim().toLowerCase() === "term" ? "term" : "overlap";
     const clusterGenes = Array.isArray(payload.clusterGenes) ? payload.clusterGenes : [];
-    if (!SOURCES.includes(source) || !termId || clusterGenes.length === 0) {
-      return { genes: [] };
+    const backgroundMode = ["none", "network", "custom"].includes(payload.backgroundMode)
+      ? payload.backgroundMode
+      : "network";
+    const backgroundGenes = Array.isArray(payload.backgroundGenes) ? payload.backgroundGenes : [];
+
+    if (!SOURCES.includes(source) || !termId) {
+      return { genes: [], geneInfo: [] };
     }
 
     const index = await loadStaticOraIndex(demoBase);
     const ns = index.namespaces[source];
     const termSet = ns && ns.termToGenes.get(termId);
-    if (!termSet || termSet.size === 0) return { genes: [] };
-
-    const matched = [];
-    for (let i = 0; i < clusterGenes.length; i++) {
-      const gid = String(clusterGenes[i]);
-      const canon = resolveGeneId(gid, index) || gid;
-      if (termSet.has(canon)) matched.push(gid);
+    if (!termSet || termSet.size === 0) {
+      return {
+        genes: [],
+        geneInfo: [],
+        totalTermGenomeSize: (ns && ns.genomeTermSizes.get(termId)) || 0,
+      };
     }
-    return { genes: matched };
+
+    const activeNodeLookup = new Map();
+    if (typeof nodes !== "undefined" && Array.isArray(nodes)) {
+      for (let i = 0; i < nodes.length; i++) activeNodeLookup.set(String(nodes[i].id), nodes[i]);
+    }
+    if (typeof RAW_DATA !== "undefined" && Array.isArray(RAW_DATA.nodes)) {
+      for (let i = 0; i < RAW_DATA.nodes.length; i++) {
+        const k = String(RAW_DATA.nodes[i].id);
+        if (!activeNodeLookup.has(k)) activeNodeLookup.set(k, RAW_DATA.nodes[i]);
+      }
+    }
+
+    const buildInfo = (displayId, canon) => {
+      const n = activeNodeLookup.get(displayId) || activeNodeLookup.get(canon);
+      const alias = (index.aliases && index.aliases[canon]) || {};
+      return {
+        id: displayId,
+        rap_id: canon,
+        identifier: (n && n.identifier) || alias.identifier || "",
+        symbol: (n && n.symbol) || alias.symbol || "",
+        msu_id: (n && n.msu_id) || alias.msu_id || "",
+        originalType: (n && n.originalType) || "Gene",
+      };
+    };
+
+    let customBgCanonSet = null;
+    if (backgroundMode === "custom" && backgroundGenes.length > 0) {
+      customBgCanonSet = new Set();
+      for (let i = 0; i < backgroundGenes.length; i++) {
+        const tok = String(backgroundGenes[i] || "").trim();
+        if (!tok) continue;
+        customBgCanonSet.add(resolveGeneId(tok, index) || tok);
+      }
+    }
+
+    const seenCanon = new Set();
+    const matched = [];
+    const geneInfo = [];
+
+    if (mode === "term") {
+      if (backgroundMode === "none" || backgroundGenes.length === 0) {
+        termSet.forEach((canon) => {
+          if (seenCanon.has(canon)) return;
+          seenCanon.add(canon);
+          matched.push(canon);
+          geneInfo.push(buildInfo(canon, canon));
+        });
+      } else {
+        for (let i = 0; i < backgroundGenes.length; i++) {
+          const gid = String(backgroundGenes[i] || "").trim();
+          if (!gid) continue;
+          const canon = resolveGeneId(gid, index) || gid;
+          if (seenCanon.has(canon) || !termSet.has(canon)) continue;
+          seenCanon.add(canon);
+          matched.push(gid);
+          geneInfo.push(buildInfo(gid, canon));
+        }
+      }
+    } else {
+      if (clusterGenes.length === 0) {
+        return { genes: [], geneInfo: [] };
+      }
+      for (let i = 0; i < clusterGenes.length; i++) {
+        const gid = String(clusterGenes[i] || "").trim();
+        if (!gid) continue;
+        const canon = resolveGeneId(gid, index) || gid;
+        if (seenCanon.has(canon) || !termSet.has(canon)) continue;
+        if (customBgCanonSet && !customBgCanonSet.has(canon)) continue;
+        seenCanon.add(canon);
+        matched.push(gid);
+        geneInfo.push(buildInfo(gid, canon));
+      }
+    }
+
+    const genomeSize = (ns && ns.genomeTermSizes.get(termId)) || termSet.size;
+    return {
+      genes: matched,
+      geneInfo,
+      totalTermGenomeSize: genomeSize,
+      isPartialGenomeDemo: mode === "term" && backgroundMode === "none" && matched.length < genomeSize,
+    };
   }
 
   const exported = {

@@ -104,7 +104,7 @@ window.isNodeInteractive = function (n) {
   if (!n || n.isDummy || String(n.id).startsWith("__dummy")) return false;
   if (n.x == null || n.y == null) return false;
   if (n.color === CONFIG.visuals.colors.Transparent) return false;
-  if (n.isRogue && !VISIBILITY_STATE.Rogue && !n.isTarget) return false;
+  if (n.isRogue && !VISIBILITY_STATE.Rogue) return false;
   return true;
 };
 
@@ -310,7 +310,7 @@ window.fetchRegulationEdges = async function (sources = null, resetPrevious = tr
   for (let i = 0; i < nodes.length; i++) {
     const n = nodes[i];
     if (!n || n.isDummy || String(n.id).startsWith("__dummy")) continue;
-    if (n.isRogue && !VISIBILITY_STATE.Rogue && !n.isTarget) continue;
+    if (n.isRogue && !VISIBILITY_STATE.Rogue) continue;
     if (n.color === CONFIG.visuals.colors.Transparent) continue;
     visibleNodeSet.add(String(n.id));
   }

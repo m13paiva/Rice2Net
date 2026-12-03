@@ -14,7 +14,7 @@
  */
 function isNodeVisibleForExport(node, targetSet = null) {
   if (!node || node.isDummy || String(node.id).startsWith("__dummy")) return false;
-  if (node.isRogue && !VISIBILITY_STATE.Rogue && !node.isTarget) return false;
+  if (node.isRogue && !VISIBILITY_STATE.Rogue) return false;
 
   const baseSpec = window.getTypeVisualSpec ? window.getTypeVisualSpec(node.originalType || "Gene") : { visibilityKey: "Gene" };
   if (VISIBILITY_STATE[baseSpec.visibilityKey] > 0) return true;
@@ -220,7 +220,7 @@ window.exportTSV = function () {
       const n = nodes[i];
       nodeById.set(String(n.id), n);
       if (n.isDummy || String(n.id).startsWith("__dummy")) continue;
-      if ((n.isRogue && !VISIBILITY_STATE.Rogue && !n.isTarget) || n.color === CONFIG.visuals.colors.Transparent) continue;
+      if ((n.isRogue && !VISIBILITY_STATE.Rogue) || n.color === CONFIG.visuals.colors.Transparent) continue;
       visibleNodeMap.set(String(n.id), n);
     }
 
@@ -262,8 +262,8 @@ window.exportTSV = function () {
       const tNode = typeof l.target === "object" ? l.target : nodeById.get(tId);
 
       if (!sNode || !tNode) return;
-      if ((sNode.isRogue && !VISIBILITY_STATE.Rogue && !sNode.isTarget) || sNode.color === CONFIG.visuals.colors.Transparent) return;
-      if ((tNode.isRogue && !VISIBILITY_STATE.Rogue && !tNode.isTarget) || tNode.color === CONFIG.visuals.colors.Transparent) return;
+      if ((sNode.isRogue && !VISIBILITY_STATE.Rogue) || sNode.color === CONFIG.visuals.colors.Transparent) return;
+      if ((tNode.isRogue && !VISIBILITY_STATE.Rogue) || tNode.color === CONFIG.visuals.colors.Transparent) return;
 
       const weight = l.weight !== undefined && l.weight !== null ? l.weight : (l.value || l.w || "1");
       const zScoreVal = l.z_score !== undefined && l.z_score !== null ? l.z_score : "";
@@ -336,7 +336,7 @@ window.exportJSON = async function () {
 
     nodes.forEach((n) => {
       if (n.isDummy || String(n.id).startsWith("__dummy")) return;
-      if ((n.isRogue && !VISIBILITY_STATE.Rogue && !n.isTarget) || n.color === CONFIG.visuals.colors.Transparent) return;
+      if ((n.isRogue && !VISIBILITY_STATE.Rogue) || n.color === CONFIG.visuals.colors.Transparent) return;
       visibleNodeMap.set(String(n.id), n);
       exportNodes.push({
         id: window.getExportNodeId ? window.getExportNodeId(n) : n.id,
@@ -413,7 +413,7 @@ window.exportGenesTSV = async function () {
 
     const exportNodes = nodes.filter((n) => {
       if (n.isDummy || String(n.id).startsWith("__dummy")) return false;
-      if ((n.isRogue && !VISIBILITY_STATE.Rogue && !n.isTarget) || n.color === CONFIG.visuals.colors.Transparent) return false;
+      if ((n.isRogue && !VISIBILITY_STATE.Rogue) || n.color === CONFIG.visuals.colors.Transparent) return false;
       return true;
     });
 
@@ -583,7 +583,7 @@ window.exportPNG = function () {
 
       for (const n of nodes) {
         if (n.isDummy || String(n.id).startsWith("__dummy")) continue;
-        if (n.isRogue && !VISIBILITY_STATE.Rogue && !n.isTarget) continue;
+        if (n.isRogue && !VISIBILITY_STATE.Rogue) continue;
         if (!forceShowEdges && n.color === CONFIG.visuals.colors.Transparent) continue;
         hasVisible = true;
         if (n.x < minX) minX = n.x;
@@ -764,7 +764,7 @@ window.exportPNG = function () {
 
       for (const n of nodes) {
         if (n.isDummy || String(n.id).startsWith("__dummy")) continue;
-        if (n.isRogue && !VISIBILITY_STATE.Rogue && !n.isTarget) continue;
+        if (n.isRogue && !VISIBILITY_STATE.Rogue) continue;
         if (n.color === CONFIG.visuals.colors.Transparent) continue;
 
         exportCtx.save();
