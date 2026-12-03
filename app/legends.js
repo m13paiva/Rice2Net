@@ -301,8 +301,8 @@ window.startRenameClusterInLegend = function (clusterId) {
 };
 
 /**
- * Renders functional cluster module legend list with live color picker, rename,
- * ORA inspection, visibility toggle, and delete controls.
+ * Renders functional cluster module legend list with live color picker,
+ * header ORA report shortcut, click-to-open cluster report, and visibility toggles.
  */
 window.renderClusterLegend = function () {
   const container = document.getElementById("legend-clusters");
@@ -323,18 +323,22 @@ window.renderClusterLegend = function () {
   const isOpen = !existingDetails || existingDetails.hasAttribute("open") ? "open" : "";
   const allActive = CLUSTER_STATE.active.size === CLUSTER_STATE.legend.length;
 
+  const headerOraIcon = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>`;
   const headerIcon = allActive
     ? `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>`
     : `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M1 1l22 22"></path><path d="M12 4c1.66 0 3.2.46 4.54 1.25"></path></svg>`;
 
   const headerHtml = `
     <details ${isOpen} style="width:100%; pointer-events:auto;">
-      <summary style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; font-size:0.8rem; color:#888; font-weight:bold; cursor:pointer; list-style:none; user-select:none; pointer-events:auto;">
+      <summary style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; padding-right:4px; font-size:0.8rem; color:#888; font-weight:bold; cursor:pointer; list-style:none; user-select:none; pointer-events:auto;">
         <div style="display:flex; align-items:center; gap:5px;">
           <svg class="dropdown-arrow" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" style="transition: transform 0.2s;"><polyline points="6 9 12 15 18 9"></polyline></svg>
           <span>CLUSTERS (${CLUSTER_STATE.legend.length})</span>
         </div>
-        <div onclick="event.preventDefault(); event.stopPropagation(); window.toggleAllClusters()" style="cursor:pointer; color:#bbb; pointer-events:auto; display:flex; align-items:center;" title="${allActive ? "Hide All" : "Show All"}">${headerIcon}</div>
+        <div style="display:flex; align-items:center; gap:4px; color:#bbb; pointer-events:auto;">
+          <button type="button" class="cluster-icon-btn" onclick="event.preventDefault(); event.stopPropagation(); window.openClusterOraModal()" title="Show ORA Report">${headerOraIcon}</button>
+          <button type="button" class="cluster-icon-btn" onclick="event.preventDefault(); event.stopPropagation(); window.toggleAllClusters()" title="${allActive ? "Hide All" : "Show All"}">${headerIcon}</button>
+        </div>
       </summary>
       <div style="display:flex; flex-direction:column; gap:2px; margin-top:6px; pointer-events:auto;">
   `;
@@ -342,6 +346,7 @@ window.renderClusterLegend = function () {
   const htmlRows = CLUSTER_STATE.legend
     .map((c) => {
       const cid = String(c.id || c.name);
+      const safeCid = escapeClusterHtml(cid);
       const isActive = CLUSTER_STATE.active.has(cid);
       const opacity = isActive ? "1" : "0.4";
       const safeName = escapeClusterHtml(c.name);
@@ -350,39 +355,25 @@ window.renderClusterLegend = function () {
         ? `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>`
         : `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M1 1l22 22"></path><path d="M12 4c1.66 0 3.2.46 4.54 1.25"></path></svg>`;
 
-      const renameIcon = `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>`;
-      const oraIcon = `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>`;
-      const deleteIcon = `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>`;
-
-      const hasTerms = Array.isArray(c.terms) && c.terms.length > 0;
-
       return `
       <div class="cluster-legend-row" style="opacity:${opacity};">
         <input
           type="color"
           class="cluster-color-input"
-          data-cluster-color-id="${cid}"
+          data-cluster-color-id="${safeCid}"
           value="${safeColor}"
           title="Change cluster color"
           onclick="event.stopPropagation();"
-          oninput="event.stopPropagation(); window.setClusterColor('${cid}', this.value, false)"
-          onchange="event.stopPropagation(); window.setClusterColor('${cid}', this.value, true)"
+          oninput="event.stopPropagation(); window.setClusterColor('${safeCid}', this.value, false)"
+          onchange="event.stopPropagation(); window.setClusterColor('${safeCid}', this.value, true)"
         />
         <span
           class="cluster-legend-name"
-          data-cluster-name-id="${cid}"
-          title="${safeName} (${c.count} genes) — Double-click to rename"
-          ondblclick="event.stopPropagation(); window.startRenameClusterInLegend('${cid}')"
-          onclick="event.stopPropagation(); ${hasTerms ? `window.openClusterOraModal('${cid}')` : `window.toggleCluster('${cid}')`}"
+          data-cluster-name-id="${safeCid}"
+          title="${safeName} (${c.count} genes) — Click to view ORA report"
+          onclick="event.stopPropagation(); window.openClusterOraModal('${safeCid}')"
         >${safeName}<span class="cluster-legend-count">(${c.count})</span></span>
-        <button type="button" class="cluster-icon-btn" title="Rename cluster" onclick="event.stopPropagation(); window.startRenameClusterInLegend('${cid}')">${renameIcon}</button>
-        ${
-          hasTerms
-            ? `<button type="button" class="cluster-icon-btn" title="View ORA terms (${c.terms.length})" onclick="event.stopPropagation(); window.openClusterOraModal('${cid}')">${oraIcon}</button>`
-            : ""
-        }
-        <button type="button" class="cluster-icon-btn" title="Toggle cluster highlight" onclick="event.stopPropagation(); window.toggleCluster('${cid}')">${eyeIcon}</button>
-        <button type="button" class="cluster-icon-btn cluster-del-btn" title="Delete cluster" onclick="event.stopPropagation(); window.deleteCluster('${cid}')">${deleteIcon}</button>
+        <button type="button" class="cluster-icon-btn" title="${isActive ? "Hide cluster" : "Show cluster"}" onclick="event.stopPropagation(); window.toggleCluster('${safeCid}')">${eyeIcon}</button>
       </div>
     `;
     })

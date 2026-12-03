@@ -155,7 +155,7 @@ window.getExportNodeId = function (node) {
 };
 
 /** Dynamic Z-Score Filter Threshold State (slider hidden when network has no z_score values) */
-const DEFAULT_ZSCORE_THRESHOLD = 1.28;
+const DEFAULT_ZSCORE_THRESHOLD = 1;
 let ZSCORE_STATE = {
   enabled: false,
   min: 0,

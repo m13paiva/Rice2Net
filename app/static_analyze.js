@@ -388,6 +388,7 @@
     const {
       backgroundMode = "network",
       customBackground = [],
+      globalBackground = [],
       annotatedOnly = true,
       pvalThreshold = 0.05,
       minOverlap = 2,
@@ -406,7 +407,19 @@
     let rawBgSet = null;
     let customStats = null;
 
-    if (backgroundMode === "custom") {
+    if (backgroundMode === "global") {
+      const rawGlobal = Array.isArray(globalBackground) ? globalBackground : [];
+      if (rawGlobal.length > 0) {
+        rawBgSet = new Set();
+        for (const gid of rawGlobal) {
+          const gStr = String(gid || "").trim();
+          if (!gStr) continue;
+          rawBgSet.add(resolveGeneId(gStr, index) || gStr);
+        }
+      } else {
+        rawBgSet = visibleCanonicalSet;
+      }
+    } else if (backgroundMode === "custom") {
       rawBgSet = new Set();
       const rawTokens = Array.isArray(customBackground) ? customBackground : [];
       let matchedCount = 0;
@@ -641,13 +654,16 @@
       payload.pvalThreshold !== undefined && payload.pvalThreshold !== null
         ? Number(payload.pvalThreshold)
         : 0.05;
-    const backgroundMode = ["none", "network", "custom"].includes(payload.backgroundMode)
+    const backgroundMode = ["none", "network", "global", "custom"].includes(payload.backgroundMode)
       ? payload.backgroundMode
       : "network";
     const annotatedOnly =
       payload.annotatedOnly !== undefined ? Boolean(payload.annotatedOnly) : true;
     const customBackground = Array.isArray(payload.customBackground)
       ? payload.customBackground
+      : [];
+    const globalBackground = Array.isArray(payload.globalBackground)
+      ? payload.globalBackground
       : [];
 
     if (visibleNodes.length < 2 || visibleEdges.length < 1) {
@@ -671,7 +687,7 @@
     const tOraStart = Date.now();
     const oraRes = runOraAcrossModules(
       infomapRes.modules,
-      { backgroundMode, customBackground, annotatedOnly, pvalThreshold },
+      { backgroundMode, customBackground, globalBackground, annotatedOnly, pvalThreshold },
       index,
       visibleNodes
     );
@@ -705,13 +721,16 @@
       payload.pvalThreshold !== undefined && payload.pvalThreshold !== null
         ? Number(payload.pvalThreshold)
         : 0.05;
-    const backgroundMode = ["none", "network", "custom"].includes(payload.backgroundMode)
+    const backgroundMode = ["none", "network", "global", "custom"].includes(payload.backgroundMode)
       ? payload.backgroundMode
       : "network";
     const annotatedOnly =
       payload.annotatedOnly !== undefined ? Boolean(payload.annotatedOnly) : true;
     const customBackground = Array.isArray(payload.customBackground)
       ? payload.customBackground
+      : [];
+    const globalBackground = Array.isArray(payload.globalBackground)
+      ? payload.globalBackground
       : [];
 
     if (inputClusters.length === 0) {
@@ -738,7 +757,7 @@
 
     const oraRes = runOraAcrossModules(
       modules,
-      { backgroundMode, customBackground, annotatedOnly, pvalThreshold },
+      { backgroundMode, customBackground, globalBackground, annotatedOnly, pvalThreshold },
       index,
       visibleNodes
     );
@@ -783,7 +802,7 @@
     const termId = String(payload.termId || "").trim();
     const mode = String(payload.mode || "overlap").trim().toLowerCase() === "term" ? "term" : "overlap";
     const clusterGenes = Array.isArray(payload.clusterGenes) ? payload.clusterGenes : [];
-    const backgroundMode = ["none", "network", "custom"].includes(payload.backgroundMode)
+    const backgroundMode = ["none", "network", "global", "custom"].includes(payload.backgroundMode)
       ? payload.backgroundMode
       : "network";
     const backgroundGenes = Array.isArray(payload.backgroundGenes) ? payload.backgroundGenes : [];

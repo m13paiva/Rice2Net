@@ -95,7 +95,7 @@ function initZScoreControls() {
  * Inspects edges of the active master network to compute min/max Z-Score bounds
  * and show or hide the Z-Score slider UI accordingly.
  * @param {Array<Object>} edgeList - Master edge array (e.g., RAW_DATA.links).
- * @param {number|null} preferredThreshold - Optional threshold override (defaults to 1.28 clamped to [min, max]).
+ * @param {number|null} preferredThreshold - Optional threshold override (defaults to 1.00 clamped to [min, max]).
  * @returns {boolean} True if Z-Score filtering is enabled for this network.
  */
 window.configureZScoreBounds = function (edgeList, preferredThreshold = null) {
