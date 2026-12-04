@@ -16,7 +16,7 @@ window.updateActiveCounts = function () {
 
   nodes.forEach((n) => {
     if (n.isDummy || String(n.id).startsWith("__dummy")) return;
-    if (n.isRogue && !VISIBILITY_STATE.Rogue && !n.isTarget) return;
+    if (n.isRogue && !VISIBILITY_STATE.Rogue) return;
     if (n.color === CONFIG.visuals.colors.Transparent) return;
     vNodes++;
     visibleSet.add(n.id);
