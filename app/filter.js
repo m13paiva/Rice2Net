@@ -651,18 +651,10 @@ window.runFilter = async function () {
     prunedIndices.forEach((x) => keptEdgeIndices.add(x));
   }
 
-  if (keptEdgeIndices.size === 0) {
-    if (startNodes.size > 0) {
-      if (typeof VISIBILITY_STATE !== "undefined") {
-        VISIBILITY_STATE.Rogue = 2;
-      }
-      const rogueCheckbox = document.getElementById("vis-Rogue");
-      if (rogueCheckbox) rogueCheckbox.checked = true;
-    } else {
-      alert("No edges found.");
-      loader.style.display = "none";
-      return;
-    }
+  if (keptEdgeIndices.size === 0 && startNodes.size === 0) {
+    alert("No edges found.");
+    loader.style.display = "none";
+    return;
   }
 
   const finalNodeIds = new Set();
@@ -755,13 +747,15 @@ window.runFilter = async function () {
     }
   });
 
-  // Show rogue genes by default whenever a targeted subnetwork contains rogue targets
-  if (
-    subNodes.some((n) => n.isRogue) &&
-    typeof VISIBILITY_STATE !== "undefined"
-  ) {
-    VISIBILITY_STATE.Rogue = 2;
+  // Keep rogue genes hidden by default unless every target in the filtered network is a rogue node
+  const targetSubNodes = subNodes.filter((n) => n.isTarget);
+  const allTargetsAreRogue =
+    targetSubNodes.length > 0 && targetSubNodes.every((n) => n.isRogue);
+  if (typeof VISIBILITY_STATE !== "undefined") {
+    VISIBILITY_STATE.Rogue = allTargetsAreRogue ? 2 : 0;
   }
+  const rogueCheckbox = document.getElementById("vis-Rogue");
+  if (rogueCheckbox) rogueCheckbox.checked = allTargetsAreRogue;
 
   RAW_DATA.workingNodes = subNodes;
   RAW_DATA.workingLinks = subgraphLinks;

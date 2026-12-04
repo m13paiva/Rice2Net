@@ -452,7 +452,12 @@ async function loadClusters() {
   CLUSTER_STATE.source = null;
   CLUSTER_STATE.lastStats = null;
 
-  if (!window.CLUSTERS_ENABLED) {
+  const isDemo =
+    window.RICE2NET_API &&
+    typeof window.RICE2NET_API.isDemoMode === "function" &&
+    window.RICE2NET_API.isDemoMode();
+
+  if (!window.CLUSTERS_ENABLED || isDemo) {
     window.updateClusterAvailability();
     return;
   }
