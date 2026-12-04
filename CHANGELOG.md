@@ -4,6 +4,16 @@ All notable changes to Rice2Net are listed here.
 
 ---
 
+## [2.0.3]
+
+### Changed
+- **Default Rogue Gene Visibility (`app/filter.js`, `app/core.js`):**
+  - Rogue genes now remain hidden by default across app startup, file imports, and targeted subnetwork filtering, showing automatically only when every target in a filtered subnetwork is a rogue node (users can still toggle **Rogue Gene** on/off from the legend at any time).
+- **Static Web Demo Cluster Initialization (`app/data.js`):**
+  - Disabled automatic loading of precalculated clusters on Static Web Demo startup and revert so the Web Demo starts cleanly without preloaded cluster overlays, while keeping on-demand client-side **Community Discovery** and cluster import fully active.
+
+---
+
 ## [2.0.2]
 
 ### Added
