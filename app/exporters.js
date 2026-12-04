@@ -145,7 +145,7 @@ function buildExportClusterBundle(visibleNodeMap) {
   const backgroundMode =
     (stats.background && stats.background.mode) ||
     document.getElementById("cd-bg-mode")?.value ||
-    "network";
+    "global";
   const annotatedOnly =
     stats.background && stats.background.annotatedOnly !== undefined
       ? Boolean(stats.background.annotatedOnly)

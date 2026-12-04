@@ -4,6 +4,32 @@ All notable changes to Rice2Net are listed here.
 
 ---
 
+## [2.0.2]
+
+### Added
+- **Global-Network ORA Background (`index.html`, `app/analyze.js`, `app/static_analyze.js`, `server/community_discovery.js`):**
+  - Added **All genes in global network** as the default ORA background option (collecting all genes connected in the master network at the active Z-Score threshold across both backend and Static Web Demo modes).
+- **C++17/OpenMP Global Layout Engine & Compact Init Streaming (`tools/compute_layout.cpp`, `tools/run_layout_hpc.slurm`, `server/server.js`, `app/data.js`):**
+  - Added a multi-threaded C++17/OpenMP D3 v7 force-directed layout engine to precompute global `z ≥ 1.0` coordinates across all `21,169` expressed genes and `1,556,409` edges.
+  - Upgraded `GET /api/network/init` to stream a gzip-compressed compact integer-indexed payload (`compact-v1`) for fast startup and reduced memory footprint.
+- **Full v2.0 Static Web Demo (`demo_data/`, `app/static_analyze.js`, `vendor/infomap.umd.js`, `tools/export_demo_bundle.js`):**
+  - Upgraded the GitHub Pages Static Web Demo bundle (`1,223` genes, `35,037` edges, `11` clusters, `1,137` regulatory edges) with zero-backend client-side **Infomap** WebAssembly + exact Hypergeometric/BH-FDR ORA, cluster merging, and interactive `X`/`Y` overlap gene popups.
+
+### Changed
+- **Updated Global Network (`z ≥ 1.0`) & 14 Curated Global Clusters in Neo4j (`tools/populate_z075_network_neo4j.js`, `tools/populate_global_clusters_neo4j.js`):**
+  - Expanded the global coexpression network in Neo4j from `z ≥ 1.28` (`824,461` edges) to `z ≥ 1.0` (`21,169` connected genes; `1,556,409` signed `INTERACTS_WITH` edges: `1,447,263` `+` and `109,146` `-`).
+  - Replaced the 8 earlier global clusters with **14 curated functional clusters** (`Markov Time = 1`, global-network annotated background at `z ≥ 1.0`, `FDR ≤ 0.05`, spanning `19,547` `BELONGS_TO_CLUSTER` edges and `2,270` precomputed `ENRICHED_IN` ORA edges: `1,399` `GOTerm`, `780` `MapMan`, `91` `Pathway`; `164,776` total nodes and `23,976,141` total edges).
+- **Default Z-Score Threshold & Analyze / Cluster Legend UI (`index.html`, `app/globals.js`, `app/analyze.js`, `app/legends.js`, `app/core.js`, `app/data.js`, `app/exporters.js`):**
+  - Lowered the default Z-Score threshold at initialization from `1.28` to `1.00`.
+  - Removed the *All genes in visible network* background option in favor of *All genes in global network* (default), renamed *No background* to *All genes in rice genome*, and cleaned up the *Custom Background Genes* label.
+  - Collapsed the **Community Discovery** submenu by default when opening **Analyze**.
+  - Decluttered the **Clusters** legend (header ORA report shortcut + show/hide all toggle; click cluster name to open its ORA Report; rename, merge, and delete actions consolidated inside the ORA Report modal).
+- **Updated Figures & Documentation (`README.md`, `homepage.html`, `figures/db_structure.svg`, `figures/violin_half.png`, `figures/sat_auroc.png`, `figures/rice2net_scheme.png`):**
+  - Updated AUROC performance tables and plots (`figures/violin_half.png`, `figures/sat_auroc.png`) for the `z ≥ 1.0` global network (GO: `1,788` terms, Macro AUROC `0.6949`, Micro AUROC `0.8314`; MapMan: `780` bins, Macro AUROC `0.7440`, Micro AUROC `0.7905`).
+  - Updated `figures/db_structure.svg` to depict `Cluster` (`BELONGS_TO_CLUSTER` and dashed `IS_ENRICHED` links) and `GOTerm` `SUBCATEGORY` hierarchies, refreshed `figures/rice2net_scheme.png`, and updated all README/homepage cluster, architecture, and database statistics tables.
+
+---
+
 ## [2.0.1]
 
 ### Added

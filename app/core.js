@@ -466,7 +466,7 @@ window.importEdges = function (input) {
       ) {
         window.loadImportedClustersAndRunOra({
           pvalThreshold: (importedClusterMeta && importedClusterMeta.pvalThreshold) || 0.05,
-          backgroundMode: (importedClusterMeta && importedClusterMeta.backgroundMode) || "network",
+          backgroundMode: (importedClusterMeta && importedClusterMeta.backgroundMode) || "global",
           annotatedOnly:
             importedClusterMeta && importedClusterMeta.annotatedOnly !== undefined
               ? importedClusterMeta.annotatedOnly
