@@ -310,7 +310,7 @@
     const runBtn = document.getElementById("cd-run-btn");
 
     const markovTime = parseFloat(markovInput ? markovInput.value : "1");
-    const backgroundMode = bgModeSelect ? bgModeSelect.value : "network";
+    const backgroundMode = bgModeSelect ? bgModeSelect.value : "global";
     const annotatedOnly = scopeAnnotatedRadio ? scopeAnnotatedRadio.checked : true;
     const pvalThreshold = parseFloat(pvalInput ? pvalInput.value : "0.05");
 
@@ -488,11 +488,7 @@
         ? Number(clusterBundle.pvalThreshold)
         : 0.05;
     const backgroundMode =
-      clusterBundle.backgroundMode === "none"
-        ? "none"
-        : clusterBundle.backgroundMode === "global"
-        ? "global"
-        : "network";
+      clusterBundle.backgroundMode === "none" ? "none" : "global";
     const annotatedOnly =
       clusterBundle.annotatedOnly !== undefined ? Boolean(clusterBundle.annotatedOnly) : true;
     const markovTime =
@@ -591,6 +587,10 @@
       return;
     }
 
+    const importedGlobalBackground =
+      backgroundMode === "global" ? extractGlobalNetworkGenesAtCurrentZScore() : [];
+    lastGlobalBackground = importedGlobalBackground;
+
     CLUSTER_STATE.lastStats = {
       totalModulesDetected: CLUSTER_STATE.legend.length,
       enrichedClustersCount: 0,
@@ -599,7 +599,8 @@
       background: {
         mode: backgroundMode,
         annotatedOnly,
-        rawBackgroundSize: activeNodeIds.length,
+        rawBackgroundSize:
+          backgroundMode === "global" ? importedGlobalBackground.length : activeNodeIds.length,
       },
     };
 
@@ -626,7 +627,7 @@
           nodes: activeNodeIds,
           clusters: preparedForOra,
           backgroundMode,
-          globalBackground: backgroundMode === "global" ? extractGlobalNetworkGenesAtCurrentZScore() : [],
+          globalBackground: importedGlobalBackground,
           annotatedOnly,
           pvalThreshold,
         });
@@ -815,7 +816,7 @@
       if (window.RICE2NET_API && typeof window.RICE2NET_API.runOra === "function") {
         const stats = CLUSTER_STATE.lastStats || {};
         const bgInfo = stats.background || {};
-        const backgroundMode = bgInfo.mode || "network";
+        const backgroundMode = bgInfo.mode || "global";
         const annotatedOnly = bgInfo.annotatedOnly !== undefined ? Boolean(bgInfo.annotatedOnly) : true;
         const pvalThreshold =
           stats.pvalThreshold !== undefined && stats.pvalThreshold !== null
@@ -1128,7 +1129,7 @@
     try {
       const stats = CLUSTER_STATE.lastStats || {};
       const bgInfo = stats.background || {};
-      const backgroundMode = bgInfo.mode || "network";
+      const backgroundMode = bgInfo.mode || "global";
       const res = await window.RICE2NET_API.getTermGenes({
         source: term.source,
         termId: term.termId,
@@ -1325,7 +1326,7 @@
     const isTermMode = mode === "term";
     const stats = CLUSTER_STATE.lastStats || {};
     const bgInfo = stats.background || {};
-    const backgroundMode = bgInfo.mode || "network";
+    const backgroundMode = bgInfo.mode || "global";
 
     let backgroundGenes = [];
     if (backgroundMode === "custom") {

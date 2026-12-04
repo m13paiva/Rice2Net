@@ -36,11 +36,11 @@ The **Target Explorer** allows users to isolate subnetworks based on a list of g
 
 The **Analyze** panel runs on-the-fly network analyses strictly on the currently visible nodes and edges displayed on the canvas.
 
-* **Community Discovery:** Partitions the visible graph into densely interconnected modules using two-level undirected **Infomap** (`@mapequation/infomap` WebAssembly) and evaluates **ORA (Over-Representation Analysis)** via exact upper-tail Hypergeometric tests with per-source Benjamini–Hochberg FDR across **GO:BP**, **GO:MF**, **GO:CC** (using true-path `IS_A`/`PART_OF` DAG propagation), **MapMan**, and **KEGG**.
+* **Community Discovery:** Collapsed by default inside *Analyze*. Partitions the visible graph into densely interconnected modules using two-level undirected **Infomap** (`@mapequation/infomap` WebAssembly) and evaluates **ORA (Over-Representation Analysis)** via exact upper-tail Hypergeometric tests with per-source Benjamini–Hochberg FDR across **GO:BP**, **GO:MF**, **GO:CC** (using true-path `IS_A`/`PART_OF` DAG propagation), **MapMan**, and **KEGG**.
   * **Markov Time:** Controls module resolution in Infomap (default `1`).
-  * **Background Gene Set & Scope:** Choose between *All genes in visible network* (default), *All genes in global network* (at the active Z-Score threshold), *All genes in rice genome*, or a *Custom list* (pasted or uploaded as `.txt`/`.tsv`/`.csv`), and restrict the statistical universe to *Only annotated* genes or *All genes*.
+  * **Background Gene Set & Scope:** Choose between *All genes in global network* (default, at the active Z-Score threshold), *All genes in rice genome*, or a *Custom list* (pasted or uploaded as `.txt`/`.tsv`/`.csv`), and restrict the statistical universe to *Only annotated* genes or *All genes*.
   * **Adjusted p-value Threshold:** Controls the BH-FDR cutoff (default `0.05`). Only modules with at least one significant ORA term are displayed.
-  * **Interactive Cluster Management & ORA Report:** Toggle cluster visibility, recolor clusters, or click any cluster name (or the header ORA icon) in the legend to open the **ORA Report** modal, where clusters can also be renamed, merged, or deleted. The ORA Report provides source filter chips, multi-parameter sorting (*Order by → Then → Then* and clickable headers), horizontal **Fold** bar plots (0-to-max axis on a light-green to dark-red color scale), clickable overlap gene lists, and TSV export for ORA tables and cluster gene lists.
+  * **Interactive Cluster Management & ORA Report:** Toggle individual or all cluster highlights, recolor clusters live, or click any cluster name (or the header ORA icon) in the legend to open the **ORA Report** modal, where clusters can be renamed, merged into another cluster, or deleted. The ORA Report provides source filter chips, 3-level multi-parameter sorting (*Order by → Then → Then* and clickable headers), horizontal **Fold** bar plots (0-to-max axis on a light-green to dark-red color scale), clickable `X` (cluster overlap) and `Y` (background term) counts opening searchable gene list popups (with clickable Node Details inspection and `.tsv`/`.txt` downloads), and TSV export for ORA tables and cluster gene lists.
 * **Promoter-Binding Motifs:** Searches TF–promoter regulatory relationships across currently visible edges using selectable motif sources (**PlantTFDB**, **JASPAR Core**, **JASPAR Unvalidated**, and **CIS-BP**).
   * Running the search replaces any previous regulation results, displays the matched directional edges, and adds **Regulation** to the Edge Legend in the visible state.
   * Toggling **Regulation** in the Edge Legend shows or hides the current results without re-querying the database, and clicking a regulatory edge displays motif binding events filtered to the selected sources.
@@ -106,7 +106,7 @@ The reference transcriptome and proteome for Oryza sativa subsp. japonica (genom
 
 RNA-seq data processing was executed using a standard pipeline. Read trimming and quality filtering were performed applying a sliding window size of 4 and a mean quality threshold of 20. Transcript quantification was carried out with 100 bootstrap samples, and quality control metrics were aggregated. BioProjects exhibiting a mean sample alignment rate below 60% were excluded. Transcript abundances were aggregated into gene counts, and data was normalized to generate Variance Stabilizing Transformation (VST) matrices. Prior to network inference, genes were filtered to retain those maintaining a minimum count of 10 in at least 10% of the dataset, with a cross-dataset variance of ≥ 0.5.
 
-The expression matrix was subjected to GRN reconstruction using the Seidr toolkit. An ensemble of six inference algorithms was applied: Pearson correlation, Spearman rank correlation, Partial correlation (PCOR), Random Forests (GENIE3), Context Likelihood of Relatedness (CLR), and Algorithm for the Reconstruction of Accurate Cellular Networks (ARACNE). Seidr's Inverse Rank Product (IRP) method was used to aggregate the networks generated by each algorithm into a consensus network. This consensus network was pruned using Seidr's backbone function with a Z-score threshold of 1.28 to extract the network topology.
+The expression matrix was subjected to GRN reconstruction using the Seidr toolkit. An ensemble of six inference algorithms was applied: Pearson correlation, Spearman rank correlation, Partial correlation (PCOR), Random Forests (GENIE3), Context Likelihood of Relatedness (CLR), and Algorithm for the Reconstruction of Accurate Cellular Networks (ARACNE). Seidr's Inverse Rank Product (IRP) method was used to aggregate the networks generated by each algorithm into a consensus network. This consensus network was pruned using Seidr's backbone function with a Z-score threshold of 1.0 to extract the network topology.
 
 </details>
 
@@ -114,10 +114,10 @@ The expression matrix was subjected to GRN reconstruction using the Seidr toolki
 
 The global network was evaluated against functional annotations across both Gene Ontology (GO) and MapMan hierarchies:
 
-| Annotation Source | Terms Evaluated | Macro AUROC | Macro AUPR |
-| --- | ---: | ---: | ---: |
-| **Gene Ontology (GO)** | 1,788 | 0.6649 | 0.0171 |
-| **MapMan** | 780 | 0.7094 | 0.0043 |
+| Annotation Source | Evaluated Terms / Bins | Macro AUROC | Median AUROC (SD) | AUROC IQR | AUROC Range (Min–Max) | Micro AUROC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| **Gene Ontology (GO)** | 1,788 | 0.6949 | 0.6880 (0.1137) | 0.6214–0.7640 | 0.4401–0.9971 | 0.8314 |
+| **MapMan** | 780 | 0.7440 | 0.7488 (0.1197) | 0.6632–0.8219 | 0.4644–0.9991 | 0.7905 |
 
 Network saturation analysis evaluated the macro-averaged AUROC across dataset subsets of varying BioProject counts. The macro-averaged AUROC reached a performance plateau at 20 BioProjects for GO and MapMan annotations.
 
@@ -144,18 +144,24 @@ Community detection and Over-Representation Analysis (ORA) are integrated direct
   * Multiple-testing correction applies per-namespace **Benjamini–Hochberg (BH) FDR** via [**`@stdlib/stats-padjust`**](https://github.com/stdlib-js/stats-padjust) (matching R's `p.adjust(..., method="BH")`) across all candidate terms ($2 \le M < N$) in each annotation source (`GO:BP`, `GO:MF`, `GO:CC`, `MapMan`, `KEGG`).
   * **Ontology Hierarchy Propagation:** Gene Ontology annotations are propagated up the GO DAG (`IS_A` and `PART_OF` edges sourced from the official Gene Ontology [`go-basic.obo`](https://current.geneontology.org/ontology/go-basic.obo) and stored directly in Neo4j) following the true-path rule; MapMan annotations traverse existing `SUBCATEGORY_OF` edges (excluding bin `35: not assigned`).
 
-For instant startup on the global coexpression network, 8 curated functional clusters (`Markov Time = 1.5`, visible-network annotated background, `FDR ≤ 0.05`, spanning `21,075` genes and `1,776` precomputed `ENRICHED_IN` ORA associations) are stored directly in Neo4j:
+For instant startup on the global coexpression network, 14 curated functional clusters (`Markov Time = 1`, global-network annotated background at `z ≥ 1.0`, `FDR ≤ 0.05`, spanning `19,547` genes and `2,270` precomputed `ENRICHED_IN` ORA associations) are stored directly in Neo4j:
 
 | Cluster | Assigned Genes | Significant ORA Terms |
 | --- | ---: | ---: |
-| **C1 - Translation** | 4,575 | 392 |
-| **C2 - External stimulus response** | 4,208 | 300 |
-| **C3 - Photosynthesis** | 3,734 | 314 |
-| **C4 - Cell wall organisation** | 3,558 | 353 |
-| **C5 - Stress response & defense** | 2,833 | 42 |
-| **C6 - Transcriptional regulation** | 1,367 | 242 |
-| **C7 - Protein folding** | 576 | 93 |
-| **C8 - Photosystem II** | 224 | 40 |
+| **C1 - Cell Wall & Cell Division** | 3,228 | 367 |
+| **C2 - Immunity & Defense** | 4,622 | 206 |
+| **C3 - Developmental Transcription** | 1,486 | 40 |
+| **C4 - Solute Transport** | 1,808 | 86 |
+| **C5 - Ribosome & Translation** | 1,289 | 397 |
+| **C6 - Photosynthesis & Plastid** | 1,453 | 319 |
+| **C7 - Chromatin & Nuclear RNA** | 1,136 | 231 |
+| **C8 - Hormone & Stress Signaling** | 1,332 | 83 |
+| **C9 - Starvation & Catabolism** | 804 | 30 |
+| **C10 - Circadian & Plastid Splicing** | 752 | 10 |
+| **C11 - Protein Folding & Chaperones** | 515 | 87 |
+| **C12 - Mitochondrial Respiration** | 510 | 198 |
+| **C13 - Golgi & Central Metabolism** | 351 | 182 |
+| **C14 - Flower Development** | 261 | 34 |
 
 </details>
 
@@ -176,8 +182,9 @@ Rice2Net operates as a client-side application supported by a Node.js Express mi
 * **`filter.js`:** Resolves gene identifiers (RAP, MSU, identifiers, symbols), calculates subnetwork traversal based on user targets, and executes targeted graph manipulation actions (expand, pop, contract).
 * **`sim.js`:** Manages D3 force layout calculation, physical parameters, batched HTML5 Canvas rendering with viewport culling, and geometric drawing rules for directional edges.
 * **`graph.js`:** Implements canvas zoom and pan interactions, calculates view centering, and recalculates visual states during filtering and cluster overlays.
-* **`legends.js`:** Generates HTML legend elements and visibility toggles for node types, edge types (revealing Regulation after a Promoter-Binding Motifs search), and streamlined cluster controls (header ORA report shortcut and show/hide all toggle, per-cluster color picker, click-to-open report, and visibility toggle).
-* **`analyze.js`:** Controls the **Analyze** panel workflows (**Community Discovery** Infomap + ORA, imported-cluster ORA re-analysis, interactive multi-sort ORA Report modal with horizontal Fold bars, and **Promoter-Binding Motifs** source-filtered search).
+* **`legends.js`:** Generates HTML legend elements and visibility toggles for node types (including two-state Shown/Hidden Rogue Gene visibility), edge types (revealing Regulation after a Promoter-Binding Motifs search), and streamlined cluster controls (header ORA report shortcut and show/hide all toggle, per-cluster color picker, click-to-open report, and visibility toggle).
+* **`analyze.js`:** Controls the **Analyze** panel workflows (**Community Discovery** Infomap + ORA with global-network, rice-genome, or custom backgrounds, imported-cluster ORA re-analysis, interactive multi-sort ORA Report modal with horizontal Fold bars, cluster renaming/merging/deletion, clickable `X`/`Y` overlap gene popups with TSV/TXT exports, and **Promoter-Binding Motifs** source-filtered search).
+* **`static_analyze.js`:** Zero-backend client-side **Infomap** WebAssembly (`vendor/infomap.umd.js`) and exact Hypergeometric/BH-FDR ORA engine providing full Community Discovery, ORA re-analysis, cluster merging, and `X`/`Y` overlap gene popups in Static Web Demo mode.
 * **`ui.js`:** Iterates through visible entities to compute and update statistical counters.
 * **`kegg.js`:** Formats external database queries and renders pathway map iframes.
 * **`controls.js`:** Manages user input parameters, dynamic debounced Z-Score threshold sliders (auto-hidden when absent), and visual theme toggles (preserving custom cluster colors).
@@ -190,8 +197,8 @@ Rice2Net operates as a client-side application supported by a Node.js Express mi
 
 The application retrieves graph data and runs analyses using asynchronous HTTP requests routed through `app/api.js` to Express middleware endpoints (`server/server.js` and `server/community_discovery.js`).
 
-* **Network Initialization:** Upon application load, the client calls `GET /api/network/init` to stream node identifiers, spatial coordinates, degrees, and signed coexpression edges (`weight`, `z_score`, `sign`), alongside `GET /api/network/clusters` to load the 8 precomputed global clusters, colors, and `ENRICHED_IN` ORA results.
-* **Community Discovery & ORA:** Clicking **GO** in *Analyze → Community Discovery* sends visible nodes/edges and parameters to `POST /api/analyze/community-discovery` (running `@mapequation/infomap` + exact Hypergeometric/BH-FDR ORA against a cached Neo4j annotation index with GO DAG propagation). Re-importing files with saved clusters invokes `POST /api/analyze/ora` (ORA-only), and expanding overlap genes on DB-stored clusters queries `POST /api/analyze/term-genes`.
+* **Network Initialization:** Upon application load, the client calls `GET /api/network/init` to stream node identifiers, spatial coordinates, degrees, and signed coexpression edges (`weight`, `z_score`, `sign`) in a compact gzip-compressed integer-indexed payload (`compact-v1`), alongside `GET /api/network/clusters` to load the 14 precomputed global clusters, colors, and `ENRICHED_IN` ORA results.
+* **Community Discovery & ORA:** Clicking **GO** in *Analyze → Community Discovery* sends visible nodes/edges and parameters to `POST /api/analyze/community-discovery` (running `@mapequation/infomap` + exact Hypergeometric/BH-FDR ORA against a cached Neo4j annotation index with GO DAG propagation). Re-importing files with saved clusters or merging clusters invokes `POST /api/analyze/ora` (ORA-only), and clicking `X` or `Y` overlap counts queries `POST /api/analyze/term-genes`.
 * **Metadata Hydration:** Selecting a node queries `GET /api/network/node/:id` (and gene TSV exports batch lookups via `POST /api/network/nodes/batch`).
 * **Promoter-Binding Motifs & Regulation:** Clicking **GO** in *Analyze → Promoter-Binding Motifs* batches visible edge pairs with selected sources (`PlantTFDB`, `JASPAR Core`, `JASPAR Unvalidated`, `CIS-BP`) to `POST /api/network/edges/regulates`, filtering against the four boolean source flags on `REGULATES` relationships. Inspecting a regulatory edge queries `GET /api/network/edges/binds` (or `POST /api/network/edges/binds`) filtered by the same selected sources.
 
@@ -201,7 +208,7 @@ The application retrieves graph data and runs analyses using asynchronous HTTP r
 
 The data is stored in a Neo4j graph database. The schema relies on a central `Gene` node. Peripheral nodes store annotation metadata, ontology hierarchies (`MapMan` `SUBCATEGORY_OF`, `GOTerm` `IS_A` and `PART_OF`), and precomputed global `Cluster` modules (`BELONGS_TO_CLUSTER` and `ENRICHED_IN`). Regulatory and coexpression networks are formed by self-referential relationships between `Gene` nodes.
 
-**Node Statistics** *(164,770 total nodes; 21,167 `Gene` nodes connected in the global coexpression network)*
+**Node Statistics** *(164,776 total nodes; 21,169 `Gene` nodes connected in the global coexpression network)*
 
 | Node Label | Record Count |
 | --- | ---: |
@@ -212,24 +219,24 @@ The data is stored in a Neo4j graph database. The schema relies on a central `Ge
 | `Motif` | 501 |
 | `Pathway` | 160 |
 | `TFFamily` | 99 |
-| `Cluster` | 8 |
+| `Cluster` | 14 |
 
-**Topology and Edge Statistics** *(23,245,227 total relationships)*
+**Topology and Edge Statistics** *(23,976,141 total relationships)*
 
 | Source Node | Relationship | Target Node | Edge Count |
 | --- | --- | --- | ---: |
 | `Motif` | `BINDS` | `Gene` | 11,583,032 |
 | `Gene` | `REGULATES` | `Gene` | 10,658,049 |
-| `Gene` | `INTERACTS_WITH` | `Gene` | 824,461 *(788,173 `+`, 36,288 `-`)* |
+| `Gene` | `INTERACTS_WITH` | `Gene` | 1,556,409 *(1,447,263 `+`, 109,146 `-`)* |
 | `Gene` | `HAS_GO_TERM` | `GOTerm` | 57,794 |
 | `Gene` | `HAS_UNIPROT` | `Uniprot` | 49,005 |
-| `Gene` | `BELONGS_TO_CLUSTER` | `Cluster` | 21,075 |
+| `Gene` | `BELONGS_TO_CLUSTER` | `Cluster` | 19,547 |
 | `Gene` | `HAS_MAPMAN` | `MapMan` | 16,237 |
 | `Gene` | `IN_PATHWAY` | `Pathway` | 11,261 |
 | `GOTerm` | `IS_A` | `GOTerm` | 9,586 |
 | `MapMan` | `SUBCATEGORY_OF` | `MapMan` | 8,719 |
 | `Gene` | `BELONGS_TO_FAMILY` | `TFFamily` | 2,425 |
-| `Cluster` | `ENRICHED_IN` | `GOTerm` / `MapMan` / `Pathway` | 1,776 |
+| `Cluster` | `ENRICHED_IN` | `GOTerm` / `MapMan` / `Pathway` | 2,270 *(1,399 `GOTerm`, 780 `MapMan`, 91 `Pathway`)* |
 | `Gene` | `HAS_MOTIF` | `Motif` | 984 |
 | `GOTerm` | `PART_OF` | `GOTerm` | 823 |
 

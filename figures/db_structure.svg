@@ -1,9 +1,8 @@
 <?xml version="1.0" encoding="UTF-8" standalone="no"?>
 <svg
-   width="394"
-   height="381"
-   viewBox="144 161 394 381"
-   style="background: none;"
+   width="399.4075"
+   height="363.3978"
+   viewBox="144 161 399.4075 363.3978"
    version="1.1"
    id="svg3797"
    sodipodi:docname="db_structure.svg"
@@ -27,9 +26,9 @@
      inkscape:pagecheckerboard="0"
      inkscape:deskcolor="#d1d1d1"
      showgrid="false"
-     inkscape:zoom="0.79996015"
-     inkscape:cx="221.88605"
-     inkscape:cy="310.64047"
+     inkscape:zoom="2.262629"
+     inkscape:cx="109.38603"
+     inkscape:cy="215.45733"
      inkscape:window-width="1854"
      inkscape:window-height="1011"
      inkscape:window-x="0"
@@ -37,41 +36,22 @@
      inkscape:window-maximized="1"
      inkscape:current-layer="g3795" />
   <g
-     transform="translate(347.6129455566406,346.9415588378906) scale(1) translate(-24.99612383133737,-15.910898232471013)"
+     transform="translate(335.86459,321.37566)"
      id="g3795">
-    <rect
-       style="background:none;fill:#ffffff;stroke:none;stroke-width:5;stroke-linecap:square;stroke-miterlimit:0;stroke-opacity:1;stop-color:#000000;fill-opacity:1"
-       id="rect376"
-       width="376.03177"
-       height="363.3978"
-       x="-169.7664"
-       y="-161.65321"
-       ry="0"
-       transform="translate(-1.7253032e-6)" />
-    <path
-       d="M-113.86132266293886,125.95223079078818 Q-138.44353837098936,151.90089316148593,-145.39805984916245,141.51414049235834 Q-152.35258132733554,131.12738782323075,-118.99633738100923,118.28295721153135"
-       stroke="#A5ABB6"
-       stroke-width="1"
-       fill="none"
-       id="path3615"
-       style="stroke:#000000;stroke-opacity:1" />
-    <polygon
-       points="-117.12992951236303,117.56426279256348 -126.7864801544647,117.5321739077881 -124.27104968807711,124.06460144804977"
-       fill="#A5ABB6"
-       id="polygon3617"
-       style="fill:#000000;fill-opacity:1" />
-    <text
-       x="34.307316"
-       y="206.69896"
-       text-anchor="middle"
-       dominant-baseline="middle"
-       font-size="6px"
-       font-family="'Open Sans', sans-serif"
-       fill="#bbbec3ff"
-       transform="rotate(54.827144)"
-       id="text3621"><tspan
-         id="tspan3619"
-         style="font-weight:bold">SUBCATEGORY</tspan></text>
+    <g
+       id="g732">
+      <g
+         id="g614">
+        <rect
+           style="fill:#ffffff;fill-opacity:1;stroke:none;stroke-width:5.15307;stroke-linecap:square;stroke-miterlimit:0;stroke-opacity:1;stop-color:#000000"
+           id="rect376"
+           width="399.4075"
+           height="363.3978"
+           x="-191.86459"
+           y="-160.37566"
+           ry="0" />
+      </g>
+    </g>
     <polyline
        points="3.5878580593235805,-2.9408593553351823 -61.133301944966156,-60.26167205964029"
        stroke="#A5ABB6"
@@ -80,70 +60,22 @@
        id="polyline3631"
        style="fill:#000000;fill-opacity:1;stroke:#000000;stroke-opacity:1" />
     <polygon
-       points="-65.99926106911938,-64.57124765383398 -61.58231990947305,-55.98401114886789 -56.94123850034138,-61.22427482103292"
+       points="-56.941239,-61.224275 -65.999261,-64.571248 -61.58232,-55.984011 "
        fill="#A5ABB6"
        id="polygon3633"
        style="fill:#000000;fill-opacity:1" />
     <text
-       x="-28.77272194282129"
-       y="-34.60126570748774"
+       x="-28.772722"
+       y="-34.601265"
        text-anchor="middle"
        dominant-baseline="alphabetic"
-       font-size="6"
-       font-family="&quot;Open Sans&quot;, sans-serif"
+       font-size="6px"
+       font-family="'Open Sans', sans-serif"
        fill="#bbbec3ff"
-       transform="rotate(41.52996327865324,-28.77272194282129,-31.601265707487737)"
+       transform="rotate(41.529963,-28.772722,-31.601266)"
        id="text3637"><tspan
          id="tspan3635"
          style="font-weight:bold">HAS_GO_TERM</tspan></text>
-    <polyline
-       points="3.5313497637639664,33.94796707924991 -64.99917604999449,86.35214921350699"
-       stroke="#A5ABB6"
-       stroke-width="1"
-       fill="none"
-       id="polyline3639"
-       style="fill:#000000;fill-opacity:1;stroke:#000000;stroke-opacity:1" />
-    <polygon
-       points="-70.16255700970329,90.30050292928736 -60.88722368007091,87.61383368574236 -65.13929691244977,82.05326957528673"
-       fill="#A5ABB6"
-       id="polygon3641"
-       style="fill:#000000;fill-opacity:1" />
-    <text
-       x="-30.73391314311526"
-       y="57.150058146378456"
-       text-anchor="middle"
-       dominant-baseline="alphabetic"
-       font-size="6"
-       font-family="&quot;Open Sans&quot;, sans-serif"
-       fill="#bbbec3ff"
-       transform="rotate(-37.40455785852313,-30.73391314311526,60.150058146378456)"
-       id="text3645"><tspan
-         id="tspan3643"
-         style="font-weight:bold">HAS_MAPMAN</tspan></text>
-    <path
-       d="M49.595673521132284,32.72392833588865 Q83.35559012184379,61.12658776616695,96.7230414347749,77.05215520888655 Q110.09049274770601,92.97772265160616,110.09049274770601,92.97772265160616"
-       stroke="#A5ABB6"
-       stroke-width="1"
-       fill="none"
-       id="path3647"
-       style="stroke:#000000;stroke-opacity:1" />
-    <polygon
-       points="114.26940348638463,97.95634746556397 111.16401736342227,88.81268424848773 105.80242140992924,93.31304965937241"
-       fill="#A5ABB6"
-       id="polygon3649"
-       style="fill:#000000;fill-opacity:1" />
-    <text
-       x="81.59933662813147"
-       y="58.98870662995718"
-       text-anchor="middle"
-       dominant-baseline="alphabetic"
-       font-size="6"
-       font-family="&quot;Open Sans&quot;, sans-serif"
-       fill="#bbbec3ff"
-       transform="rotate(45.14112398173381,81.59933662813147,61.98870662995718)"
-       id="text3653"><tspan
-         id="tspan3651"
-         style="font-weight:bold">HAS_MOTIF</tspan></text>
     <polyline
        points="54.65416579147828,11.216356993625025 139.2156349781024,1.4473079883682136"
        stroke="#A5ABB6"
@@ -152,7 +84,7 @@
        id="polyline3663"
        style="fill:#000000;fill-opacity:1;stroke:#000000;stroke-opacity:1" />
     <polygon
-       points="145.6726890383232,0.7013503063336742 136.33048312615276,-1.7426604740450755 137.1338221683438,5.211090052346533"
+       points="137.13382,5.2110901 145.67269,0.70135031 136.33048,-1.7426605 "
        fill="#A5ABB6"
        id="polygon3665"
        style="fill:#000000;fill-opacity:1" />
@@ -176,46 +108,22 @@
        id="polyline3671"
        style="fill:#000000;fill-opacity:1;stroke:#000000;stroke-opacity:1" />
     <polygon
-       points="6.093924762372542,-104.20372301757693 4.036398036270108,-94.76886298833568 10.951203254840706,-95.85765534192237"
+       points="10.951203,-95.857655 6.0939248,-104.20372 4.036398,-94.768863 "
        fill="#A5ABB6"
        id="polygon3673"
        style="fill:#000000;fill-opacity:1" />
     <text
-       x="13.78346960567995"
-       y="-58.36823603442738"
+       x="13.783469"
+       y="-58.368237"
        text-anchor="middle"
        dominant-baseline="alphabetic"
-       font-size="6"
-       font-family="&quot;Open Sans&quot;, sans-serif"
+       font-size="6px"
+       font-family="'Open Sans', sans-serif"
        fill="#bbbec3ff"
-       transform="rotate(81.0517818229244,13.78346960567995,-55.36823603442738)"
+       transform="rotate(81.051782,13.78347,-55.368236)"
        id="text3677"><tspan
          id="tspan3675"
          style="font-weight:bold">HAS_UNIPROT</tspan></text>
-    <polyline
-       points="40.27412566606358,-9.703388652759768 85.28632717559911,-83.06674731980357"
-       stroke="#A5ABB6"
-       stroke-width="1"
-       fill="none"
-       id="polyline3679"
-       style="fill:#000000;fill-opacity:1;stroke:#000000;stroke-opacity:1" />
-    <polygon
-       points="88.68559119194914,-88.60705454478197 80.99567558662996,-82.7662328574619 86.96216029045284,-79.10548699370032"
-       fill="#A5ABB6"
-       id="polygon3681"
-       style="fill:#000000;fill-opacity:1" />
-    <text
-       x="62.78022642083135"
-       y="-49.38506798628167"
-       text-anchor="middle"
-       dominant-baseline="alphabetic"
-       font-size="6"
-       font-family="&quot;Open Sans&quot;, sans-serif"
-       fill="#bbbec3ff"
-       transform="rotate(-58.468738923581036,62.78022642083135,-46.38506798628167)"
-       id="text3685"><tspan
-         style="font-weight:bold"
-         id="tspan4396">IN_PATHWAY</tspan></text>
     <path
        d="M 44.365904,-6.8787125 Q 71.064457,-30.644353 77.11109,-19.704141 83.157722,-8.7639292 48.83056,1.1992191"
        stroke="#a5abb6"
@@ -224,7 +132,7 @@
        id="path3687"
        style="stroke:#000000;stroke-opacity:1" />
     <polygon
-       points="61.392041,6.8925895 59.440876,0.17001901 51.773153,6.0399453 "
+       points="51.773153,6.0399453 61.392041,6.8925895 59.440876,0.17001901 "
        fill="#a5abb6"
        id="polygon3689"
        transform="translate(-4.8633279,-4.2832504)"
@@ -242,71 +150,154 @@
          id="tspan3691"
          style="font-weight:bold">REGULATES</tspan></text>
     <path
-       d="M 16.477218,43.851917 Q 7.4229189,78.429917 -3.6729677,72.673937 -14.768854,66.917957 8.2843403,39.60187"
+       d="M 10.162598,40.834319 Q -2.6938755,74.185923 -13.078117,67.227651 -23.462357,60.26938 2.4951786,35.696535"
        stroke="#a5abb6"
        stroke-width="1"
        fill="none"
        id="path3695"
        style="stroke:#000000;stroke-opacity:1" />
     <polygon
-       points="55.356278,37.12543 59.252381,31.309901 49.827221,29.20839 "
+       points="59.252381,31.309901 49.827221,29.20839 55.356278,37.12543 "
        fill="#a5abb6"
        id="polygon3697"
-       style="stroke:none;stroke-opacity:1;fill:#000000;fill-opacity:1"
-       transform="rotate(96.342387,25.733594,15.627541)" />
+       style="fill:#000000;fill-opacity:1;stroke:none;stroke-opacity:1"
+       transform="rotate(102.74965,24.844663,13.435873)" />
+    <polygon
+       points="49.827221,29.20839 55.356278,37.12543 59.252381,31.309901 "
+       fill="#a5abb6"
+       id="polygon3697-5"
+       style="fill:#000000;fill-opacity:1;stroke:none;stroke-opacity:1"
+       transform="rotate(127.14148,55.315192,96.297159)" />
+    <polygon
+       points="59.252381,31.309901 49.827221,29.20839 55.356278,37.12543 "
+       fill="#a5abb6"
+       id="polygon3697-5-0"
+       style="fill:#000000;fill-opacity:1;stroke:none;stroke-opacity:1"
+       transform="rotate(37.299031,111.46399,-213.85588)" />
     <text
-       x="13.810142"
-       y="75.173691"
+       x="25.611084"
+       y="67.571182"
        text-anchor="middle"
        dominant-baseline="middle"
        font-size="6px"
        font-family="'Open Sans', sans-serif"
        fill="#bbbec3ff"
-       transform="rotate(16.735804)"
+       transform="rotate(35.393618)"
        id="text3701"><tspan
          id="tspan3699"
          style="font-weight:bold">INTERACTS_WITH</tspan></text>
+    <text
+       x="37.36578"
+       y="121.43048"
+       text-anchor="middle"
+       dominant-baseline="middle"
+       font-size="6px"
+       font-family="'Open Sans', sans-serif"
+       fill="#bbbec3ff"
+       transform="rotate(43.083066)"
+       id="text3701-0"><tspan
+         id="tspan3699-3"
+         style="font-weight:bold">IS_ENRICHED</tspan></text>
+    <text
+       x="85.312469"
+       y="58.567509"
+       text-anchor="middle"
+       dominant-baseline="middle"
+       font-size="6px"
+       font-family="'Open Sans', sans-serif"
+       fill="#bbbec3ff"
+       transform="rotate(72.22261)"
+       id="text3701-0-6"
+       inkscape:transform-center-x="31.527296"
+       inkscape:transform-center-y="-4.8629841"><tspan
+         id="tspan3699-3-1"
+         style="font-weight:bold">IS_ENRICHED</tspan></text>
+    <text
+       x="14.160468"
+       y="158.46748"
+       text-anchor="middle"
+       dominant-baseline="middle"
+       font-size="6px"
+       font-family="'Open Sans', sans-serif"
+       fill="#bbbec3ff"
+       transform="rotate(-21.490398)"
+       id="text3701-0-6-0"
+       inkscape:transform-center-x="2.8111066"
+       inkscape:transform-center-y="31.77604"><tspan
+         id="tspan3699-3-1-6"
+         style="font-weight:bold">IS_ENRICHED</tspan></text>
     <path
-       d="M106.41633106176374,102.95699259774591 Q71.96061049861048,73.8548635912541,58.937941125572,58.28157805534157 Q45.91527175253353,42.70829251942904,45.91527175253353,42.70829251942904"
+       d="m 31.958039,-15.646304 q 20.7093,-38.955974 33.485035,-55.36003 12.775735,-16.404054 12.775735,-16.404054"
+       stroke="#A5ABB6"
+       stroke-width="1"
+       fill="none"
+       id="path3647"
+       style="stroke:#000000;stroke-opacity:1" />
+    <polygon
+       points="114.2694,97.956347 111.16402,88.812684 105.80242,93.31305 "
+       fill="#A5ABB6"
+       id="polygon3649"
+       style="fill:#000000;fill-opacity:1"
+       transform="rotate(-102.07888,21.219685,15.670104)" />
+    <text
+       x="73.865959"
+       y="13.204119"
+       text-anchor="middle"
+       dominant-baseline="alphabetic"
+       font-size="6px"
+       font-family="'Open Sans', sans-serif"
+       fill="#bbbec3ff"
+       transform="rotate(-56.937756)"
+       id="text3653"><tspan
+         id="tspan3651"
+         style="font-weight:bold">HAS_MOTIF</tspan></text>
+    <path
+       d="m 88.745987,-85.905815 q -21.247678,39.782742 -33.751079,55.775932 -12.5034,15.993189 -12.5034,15.993189"
        stroke="#A5ABB6"
        stroke-width="1"
        fill="none"
        id="path3703"
        style="stroke:#000000;stroke-opacity:1" />
     <polygon
-       points="41.74558881399352,37.721936716635945 44.83403514277571,46.87133556433254 50.20395677655289,42.380907784366386"
+       points="41.745589,37.721937 44.834035,46.871336 50.203957,42.380908 "
        fill="#A5ABB6"
        id="polygon3705"
-       style="fill:#000000;fill-opacity:1" />
-    <text
-       x="74.06320595287956"
-       y="70.34375307492078"
-       text-anchor="middle"
-       dominant-baseline="alphabetic"
-       font-size="6"
-       font-family="&quot;Open Sans&quot;, sans-serif"
-       fill="#bbbec3ff"
-       transform="rotate(45.14112398173381,74.06320595287956,73.34375307492078)"
-       id="text3709"><tspan
-         id="tspan3707"
-         style="font-weight:bold">BINDS</tspan></text>
+       style="fill:#000000;fill-opacity:1"
+       transform="rotate(-102.07888,21.219685,15.670104)" />
+    <g
+       id="g509"
+       transform="rotate(-102.07888,21.219685,15.670104)">
+      <text
+         x="74.06321"
+         y="70.34375"
+         text-anchor="middle"
+         dominant-baseline="alphabetic"
+         font-size="6px"
+         font-family="'Open Sans', sans-serif"
+         fill="#bbbec3ff"
+         transform="rotate(45.141124,74.063206,73.343753)"
+         id="text3709"><tspan
+           id="tspan3707"
+           style="font-weight:bold">BINDS</tspan></text>
+    </g>
     <g
        class="node"
        data-id="-116"
-       id="g3725">
+       id="g3725"
+       transform="rotate(-1.0863627,-12159.979,1556.7113)">
       <circle
-         cx="130.0502950352028"
-         cy="120.14165994235765"
+         cx="130.05029"
+         cy="120.14166"
          r="25"
          fill="#c3cf8c"
          id="circle3719" />
       <text
-         x="130.0502950352028"
-         y="124.27389134731632"
+         x="130.05029"
+         y="124.27389"
          text-anchor="middle"
          dominant-baseline="auto"
-         font-size="8.264462809917356"
-         font-family="&quot;Open Sans&quot;, sans-serif"
+         font-size="8.26446px"
+         font-family="'Open Sans', sans-serif"
          fill="#1a1b1d"
          id="text3723"><tspan
            id="tspan3721"
@@ -317,8 +308,8 @@
        data-id="-111"
        id="g3737">
       <circle
-         cx="172.60906093186097"
-         cy="-1.4038502097758323"
+         cx="172.60905"
+         cy="-1.4038502"
          r="25"
          fill="#8eeaff"
          id="circle3727" />
@@ -335,9 +326,9 @@
          xml:space="preserve"><tspan
            x="172.60905"
            y="-1.4038502"
-           id="tspan674"><tspan
+           id="tspan1862"><tspan
              style="font-weight:bold"
-             id="tspan672">TFFamily</tspan></tspan></text>
+             id="tspan1860">TFFamily</tspan></tspan></text>
       <text
          x="172.60905"
          y="6.8606124"
@@ -354,32 +345,62 @@
        data-id="-109"
        id="g3745">
       <circle
-         cx="25.96053347388319"
-         cy="15.537868815043861"
+         cx="25.960533"
+         cy="15.537868"
          r="25"
          fill="#f79274"
          id="circle3739" />
       <text
-         x="25.96053347388319"
-         y="19.67010022000254"
+         x="25.960533"
+         y="19.670101"
          text-anchor="middle"
          dominant-baseline="auto"
-         font-size="8.264462809917356"
-         font-family="&quot;Open Sans&quot;, sans-serif"
+         font-size="8.26446px"
+         font-family="'Open Sans', sans-serif"
          fill="#1a1b1d"
          id="text3743"><tspan
-           id="tspan3741">Gene</tspan></text>
+           id="tspan3741"
+           style="font-weight:bold">Gene</tspan></text>
     </g>
+    <polyline
+       points="40.27412566606358,-9.703388652759768 85.28632717559911,-83.06674731980357"
+       stroke="#A5ABB6"
+       stroke-width="1"
+       fill="none"
+       id="polyline3679"
+       style="fill:#000000;fill-opacity:1;stroke:#000000;stroke-opacity:1"
+       transform="rotate(152.86096,26.165738,14.164469)" />
+    <polygon
+       points="80.995676,-82.766233 86.96216,-79.105487 88.685591,-88.607055 "
+       fill="#A5ABB6"
+       id="polygon3681"
+       style="fill:#000000;fill-opacity:1"
+       transform="rotate(152.86096,26.165738,14.164469)" />
+    <text
+       x="-83.469589"
+       y="34.77676"
+       text-anchor="middle"
+       dominant-baseline="alphabetic"
+       font-size="6px"
+       font-family="'Open Sans', sans-serif"
+       fill="#bbbec3ff"
+       transform="rotate(-85.701997)"
+       id="text3685"><tspan
+         style="font-weight:bold"
+         id="tspan4396">BELONGS_TO_CLUSTER</tspan></text>
     <g
        class="node"
        data-id="-110"
-       id="g3757">
+       id="g3757"
+       transform="rotate(-0.88983591,17577.738,5775.6953)"
+       style="fill:#69d395;fill-opacity:1">
       <circle
-         cx="103.65796590986135"
-         cy="-111.09767470756147"
+         cx="103.65797"
+         cy="-111.09767"
          r="25"
          fill="#00b5ff"
-         id="circle3747" />
+         id="circle3747"
+         style="fill:#69d395;fill-opacity:1" />
       <text
          x="103.65797"
          y="-111.09767"
@@ -388,9 +409,10 @@
          font-size="8.26446px"
          font-family="'Open Sans', sans-serif"
          fill="#1a1b1d"
-         id="text3751"><tspan
+         id="text3751"
+         style="fill:#69d395;fill-opacity:1"><tspan
            id="tspan3749"
-           style="font-weight:bold">Pathway</tspan></text>
+           style="font-weight:bold;fill:#69d395;fill-opacity:1">Custer</tspan></text>
       <text
          x="103.65797"
          y="-102.83321"
@@ -399,26 +421,99 @@
          font-size="8.26446px"
          font-family="'Open Sans', sans-serif"
          fill="#1a1b1d"
-         id="text3755"><tspan
-           id="tspan3753" /></text>
+         id="text3755"
+         style="fill:#69d395;fill-opacity:1"><tspan
+           id="tspan3753"
+           style="fill:#69d395;fill-opacity:1" /></text>
+    </g>
+    <polyline
+       points="40.27412566606358,-9.703388652759768 85.28632717559911,-83.06674731980357"
+       stroke="#A5ABB6"
+       stroke-width="1"
+       fill="none"
+       id="polyline3679-0"
+       style="fill:#000000;fill-opacity:1;stroke:#000000;stroke-opacity:1"
+       transform="rotate(102.91983,28.64206,14.549819)" />
+    <polygon
+       points="80.995676,-82.766233 86.96216,-79.105487 88.685591,-88.607055 "
+       fill="#A5ABB6"
+       id="polygon3681-2"
+       style="fill:#000000;fill-opacity:1"
+       transform="rotate(102.91983,28.64206,14.549819)" />
+    <text
+       x="100.42651"
+       y="-15.44057"
+       text-anchor="middle"
+       dominant-baseline="alphabetic"
+       font-size="6px"
+       font-family="'Open Sans', sans-serif"
+       fill="#bbbec3ff"
+       transform="rotate(44.451091)"
+       id="text3685-3"><tspan
+         style="font-weight:bold"
+         id="tspan4396-7">IN_PATHWAY</tspan></text>
+    <g
+       class="node"
+       data-id="-110"
+       id="g3757-5"
+       transform="rotate(-0.58225874,22442.173,-3016.4416)">
+      <circle
+         cx="-128.10612"
+         cy="-81.70977"
+         r="25"
+         fill="#00b5ff"
+         id="circle3747-9"
+         transform="rotate(100.48502)" />
+      <text
+         x="103.65797"
+         y="-111.09767"
+         text-anchor="middle"
+         dominant-baseline="auto"
+         font-size="8.26446px"
+         font-family="'Open Sans', sans-serif"
+         fill="#1a1b1d"
+         id="text3751-2"><tspan
+           id="tspan3749-2"
+           style="font-weight:bold">Pathway</tspan></text>
+      <text
+         x="-16.721987"
+         y="-64.41642"
+         text-anchor="middle"
+         dominant-baseline="auto"
+         font-size="8.26446px"
+         font-family="'Open Sans', sans-serif"
+         fill="#1a1b1d"
+         id="text3751-2-8"><tspan
+           id="tspan3749-2-4"
+           style="font-weight:bold">Cluster</tspan></text>
+      <text
+         x="103.65797"
+         y="-102.83321"
+         text-anchor="middle"
+         dominant-baseline="auto"
+         font-size="8.26446px"
+         font-family="'Open Sans', sans-serif"
+         fill="#1a1b1d"
+         id="text3755-8"><tspan
+           id="tspan3753-9" /></text>
     </g>
     <g
        class="node"
        data-id="-115"
        id="g3765">
       <circle
-         cx="2.882126429762597"
-         cy="-131.03065633971877"
+         cx="2.8821263"
+         cy="-131.03065"
          r="25"
          fill="#d7bbff"
          id="circle3759" />
       <text
-         x="2.882126429762597"
-         y="-126.8984249347601"
+         x="2.8821263"
+         y="-126.89842"
          text-anchor="middle"
          dominant-baseline="auto"
-         font-size="8.264462809917356"
-         font-family="&quot;Open Sans&quot;, sans-serif"
+         font-size="8.26446px"
+         font-family="'Open Sans', sans-serif"
          fill="#1a1b1d"
          id="text3763"><tspan
            id="tspan3761"
@@ -429,55 +524,159 @@
        data-id="-113"
        id="g3773">
       <circle
-         cx="-85.54869503187994"
-         cy="-83.22117075650826"
+         cx="-85.548698"
+         cy="-83.221169"
          r="25"
          fill="#ffd1ff"
          id="circle3767" />
       <text
-         x="-85.54869503187994"
-         y="-79.08893935154958"
+         x="-85.548698"
+         y="-79.088936"
          text-anchor="middle"
          dominant-baseline="auto"
-         font-size="8.264462809917356"
-         font-family="&quot;Open Sans&quot;, sans-serif"
+         font-size="8.26446px"
+         font-family="'Open Sans', sans-serif"
          fill="#1a1b1d"
          id="text3771"><tspan
            id="tspan3769"
            style="font-weight:bold">GOTerm</tspan></text>
     </g>
     <g
+       id="g777">
+      <path
+         d="m -139.50958,75.681427 q -30.84003,18.069616 -34.62428,6.156202 -3.78424,-11.913414 31.8301,-14.952718"
+         stroke="#A5ABB6"
+         stroke-width="1"
+         fill="none"
+         id="path3615"
+         style="stroke:#000000;stroke-opacity:1" />
+      <polygon
+         points="-117.12993,117.56426 -126.78648,117.53217 -124.27105,124.0646 "
+         fill="#A5ABB6"
+         id="polygon3617"
+         style="fill:#000000;fill-opacity:1"
+         transform="rotate(16.182348,50.120322,10.610168)" />
+      <text
+         x="23.105219"
+         y="197.61655"
+         text-anchor="middle"
+         dominant-baseline="middle"
+         font-size="6px"
+         font-family="'Open Sans', sans-serif"
+         fill="#bbbec3ff"
+         transform="rotate(71.009492)"
+         id="text3621"><tspan
+           id="tspan3619"
+           style="font-weight:bold">SUBCATEGORY</tspan></text>
+    </g>
+    <path
+       d="m -112.46494,-95.954565 q -32.62334,-14.606035 -25.12449,-24.606895 7.49885,-10.00086 30.66142,17.22255"
+       stroke="#A5ABB6"
+       stroke-width="1"
+       fill="none"
+       id="path3615-9"
+       style="stroke:#000000;stroke-opacity:1" />
+    <polygon
+       points="-126.78648,117.53217 -124.27105,124.0646 -117.12993,117.56426 "
+       fill="#A5ABB6"
+       id="polygon3617-3"
+       style="fill:#000000;fill-opacity:1"
+       transform="rotate(70.667887,43.345289,15.983679)" />
+    <text
+       x="16.088284"
+       y="-187.28688"
+       text-anchor="middle"
+       dominant-baseline="middle"
+       font-size="6px"
+       font-family="'Open Sans', sans-serif"
+       fill="#bbbec3ff"
+       transform="rotate(-54.634836)"
+       id="text3621-1"><tspan
+         id="tspan3619-9"
+         style="font-weight:bold">SUBCATEGORY</tspan></text>
+    <polyline
+       points="3.5313497637639664,33.94796707924991 -64.99917604999449,86.35214921350699"
+       stroke="#A5ABB6"
+       stroke-width="1"
+       fill="none"
+       id="polyline3639"
+       style="fill:#000000;fill-opacity:1;stroke:#000000;stroke-opacity:1"
+       transform="rotate(16.182348,50.120322,10.610168)" />
+    <polygon
+       points="-70.162557,90.300503 -60.887224,87.613834 -65.139297,82.05327 "
+       fill="#A5ABB6"
+       id="polygon3641"
+       style="fill:#000000;fill-opacity:1"
+       transform="rotate(16.182348,50.120322,10.610168)" />
+    <polygon
+       points="-70.162557,90.300503 -60.887224,87.613834 -65.139297,82.05327 "
+       fill="#A5ABB6"
+       id="polygon3641-7"
+       style="fill:#000000;fill-opacity:1"
+       transform="rotate(82.650114,-79.32176,71.124721)" />
+    <text
+       x="-34.352871"
+       y="15.470955"
+       text-anchor="middle"
+       dominant-baseline="alphabetic"
+       font-size="6px"
+       font-family="'Open Sans', sans-serif"
+       fill="#bbbec3ff"
+       transform="rotate(-21.22221)"
+       id="text3645"><tspan
+         id="tspan3643"
+         style="font-weight:bold">HAS_MAPMAN</tspan></text>
+    <g
        class="node"
        data-id="-114"
-       id="g3793">
+       id="g3793"
+       transform="rotate(0.09530851,26014.572,-12491.667)">
       <circle
-         cx="-92.21788618322915"
-         cy="105.90699052411212"
+         cx="-92.217888"
+         cy="105.90699"
          r="25"
          fill="#54b1be"
          id="circle3783" />
       <text
-         x="-92.21788618322915"
-         y="105.90699052411212"
+         x="-92.217888"
+         y="105.90699"
          text-anchor="middle"
          dominant-baseline="auto"
-         font-size="8.264462809917356"
-         font-family="&quot;Open Sans&quot;, sans-serif"
+         font-size="8.26446px"
+         font-family="'Open Sans', sans-serif"
          fill="#1a1b1d"
          id="text3787"><tspan
            id="tspan3785"
            style="font-weight:bold">Map</tspan></text>
       <text
-         x="-92.21788618322915"
-         y="114.17145333402948"
+         x="-92.217888"
+         y="114.17146"
          text-anchor="middle"
          dominant-baseline="auto"
-         font-size="8.264462809917356"
-         font-family="&quot;Open Sans&quot;, sans-serif"
+         font-size="8.26446px"
+         font-family="'Open Sans', sans-serif"
          fill="#1a1b1d"
          id="text3791"><tspan
            id="tspan3789"
            style="font-weight:bold">Man</tspan></text>
     </g>
+    <path
+       style="fill:none;fill-rule:evenodd;stroke:#000000;stroke-width:1px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1;font-variation-settings:normal;opacity:1;vector-effect:none;fill-opacity:1;stroke-miterlimit:4;stroke-dasharray:4, 1;stroke-dashoffset:0;-inkscape-stroke:none;stop-color:#000000;stop-opacity:1"
+       d="M -15.94575,156.50199 -83.68706,-54.40449"
+       id="path669"
+       inkscape:connector-type="polyline"
+       inkscape:connector-curvature="0" />
+    <path
+       style="display:inline;fill:none;fill-rule:evenodd;stroke:#000000;stroke-width:1px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1;font-variation-settings:normal;opacity:1;vector-effect:none;fill-opacity:1;stroke-miterlimit:4;stroke-dasharray:4, 1;stroke-dashoffset:0;-inkscape-stroke:none;stop-color:#000000;stop-opacity:1"
+       d="M -15.999271,155.99097 -92.921681,86.82192"
+       id="path671"
+       inkscape:connector-type="polyline"
+       inkscape:connector-curvature="0" />
+    <path
+       style="fill:none;fill-rule:evenodd;stroke:#000000;stroke-width:1px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1;stroke-dasharray:4,1;stroke-dashoffset:0"
+       d="M 43.66238,157.89349 104.5567,135.1548"
+       id="path673"
+       inkscape:connector-type="polyline"
+       inkscape:connector-curvature="0" />
   </g>
 </svg>

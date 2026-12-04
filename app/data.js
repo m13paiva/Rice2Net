@@ -471,7 +471,7 @@ async function loadClusters() {
         markovTime: meta.markovTime ?? 1.5,
         pvalThreshold: meta.pvalThreshold ?? 0.05,
         background: {
-          mode: meta.backgroundMode || "network",
+          mode: meta.backgroundMode === "none" ? "none" : "global",
           annotatedOnly: meta.annotatedOnly !== false,
           rawBackgroundSize: (RAW_DATA && RAW_DATA.nodes ? RAW_DATA.nodes.length : nodes.length) || 0,
         },
