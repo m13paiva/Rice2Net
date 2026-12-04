@@ -29,6 +29,9 @@ window.importJSON = function (input) {
           throw new Error("Invalid JSON structure");
 
         window.IS_IMPORTED_NETWORK = true;
+        if (typeof VISIBILITY_STATE !== "undefined") {
+          VISIBILITY_STATE.Rogue = 0;
+        }
         if (typeof window.resetClustersState === "function") {
           window.resetClustersState();
         }
@@ -184,6 +187,9 @@ window.importEdges = function (input) {
       await sleep(10);
 
       window.IS_IMPORTED_NETWORK = true;
+      if (typeof VISIBILITY_STATE !== "undefined") {
+        VISIBILITY_STATE.Rogue = 0;
+      }
       if (typeof window.resetClustersState === "function") {
         window.resetClustersState();
       }
