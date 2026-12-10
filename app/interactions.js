@@ -285,6 +285,9 @@ window.selectNode = function (id, fallbackInfo = null) {
  * Closes active detail modal boxes and overlays.
  */
 window.closeDetails = function () {
+  if (typeof window.closeMotifLogoModal === "function") {
+    window.closeMotifLogoModal();
+  }
   document.getElementById("detail-box").style.display = "none";
   document.getElementById("detail-overlay").style.display = "none";
 };
@@ -299,6 +302,351 @@ function applyDynamicDetailBoxStyles() {
     document.head.appendChild(style);
   }
 }
+
+/**
+ * DNA Sequence Logo rendering utilities (Information Content in bits, Schneider & Stephens 1990).
+ * Uses exact 0..100 x 0..100 vector paths for A, C, G, T so stacked base heights are
+ * pixel-accurate across all browsers and operating systems with zero font-metric drift.
+ */
+const DNA_LOGO_BASES = ["A", "C", "G", "T"];
+const DNA_LOGO_COLORS = {
+  A: "#16a34a",
+  C: "#3b82f6",
+  G: "#f59e0b",
+  T: "#ef4444",
+};
+const DNA_LOGO_GLYPHS = {
+  A: {
+    d: "M 41,0 L 59,0 L 96,100 L 75,100 L 66,73 L 34,73 L 25,100 L 4,100 Z M 50,21 L 39,58 L 61,58 Z",
+    fillRule: "evenodd",
+  },
+  C: {
+    d: "M 90.7,19 A 48,50 0 1,0 90.7,81 L 74.9,70 A 28,32 0 1,1 74.9,30 Z",
+  },
+  G: {
+    d: "M 89.6,20 A 47,50 0 1,0 95,70.2 L 95,48 L 52,48 L 52,63 L 76.2,63 A 27,32 0 1,1 73.6,30.8 Z",
+  },
+  T: {
+    d: "M 4,0 L 96,0 L 96,15 L 60,15 L 60,100 L 40,100 L 40,15 L 4,15 Z",
+  },
+};
+
+function escapeMotifHtml(str) {
+  return String(str == null ? "" : str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function parsePwmMatrix(rawPwm) {
+  if (!rawPwm) return null;
+  let parsed = rawPwm;
+  if (typeof rawPwm === "string") {
+    try {
+      parsed = JSON.parse(rawPwm);
+    } catch (_) {
+      return null;
+    }
+  }
+  if (!Array.isArray(parsed) || parsed.length === 0) return null;
+
+  const matrix = [];
+  for (let i = 0; i < parsed.length; i++) {
+    const row = parsed[i];
+    if (!Array.isArray(row) || row.length !== 4) return null;
+    const vals = row.map((v) => {
+      const n = Number(v);
+      return Number.isFinite(n) && n >= 0 ? n : 0;
+    });
+    const sum = vals[0] + vals[1] + vals[2] + vals[3];
+    if (sum <= 0) {
+      matrix.push([0.25, 0.25, 0.25, 0.25]);
+    } else {
+      matrix.push([vals[0] / sum, vals[1] / sum, vals[2] / sum, vals[3] / sum]);
+    }
+  }
+  return matrix;
+}
+
+function getPwmConsensus(matrix) {
+  if (!Array.isArray(matrix) || matrix.length === 0) return "";
+  return matrix
+    .map((row) => {
+      let bestIdx = 0;
+      for (let j = 1; j < 4; j++) {
+        if (row[j] > row[bestIdx]) bestIdx = j;
+      }
+      return DNA_LOGO_BASES[bestIdx];
+    })
+    .join("");
+}
+
+function buildMotifLogoSvg(matrix, options = {}) {
+  if (!Array.isArray(matrix) || matrix.length === 0) return "";
+
+  const large = Boolean(options.large);
+  const standalone = Boolean(options.standalone);
+  const isLight = typeof THEME !== "undefined" && THEME === "light";
+  const axisColor = standalone
+    ? "#666"
+    : isLight
+    ? "rgba(0, 0, 0, 0.42)"
+    : "rgba(255, 255, 255, 0.35)";
+  const gridColor = standalone
+    ? "rgba(0, 0, 0, 0.12)"
+    : isLight
+    ? "rgba(0, 0, 0, 0.12)"
+    : "rgba(255, 255, 255, 0.12)";
+  const labelColor = standalone
+    ? "#333"
+    : isLight
+    ? "#444"
+    : "rgba(255, 255, 255, 0.65)";
+
+  const len = matrix.length;
+  const colW = large ? 28 : 15;
+  const plotH = large ? 116 : 36;
+  const padLeft = large ? 38 : 15;
+  const padRight = large ? 12 : 2;
+  const padTop = large ? 10 : 4;
+  const padBottom = large ? 22 : 10;
+
+  const width = padLeft + len * colW + padRight;
+  const height = padTop + plotH + padBottom;
+  const baseY = padTop + plotH;
+  const midY = padTop + plotH / 2;
+
+  const parts = [];
+  const nsAttr = standalone ? ` xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"` : "";
+  const aspectAttr = standalone ? "" : ` preserveAspectRatio="xMinYMid meet"`;
+  const styleAttr = standalone
+    ? ""
+    : large
+    ? ` style="width:100%; max-width:${Math.max(360, width)}px; height:auto; display:block;"`
+    : "";
+
+  parts.push(
+    `<svg${nsAttr} class="motif-logo-svg${large ? " motif-logo-svg-large" : ""}" viewBox="0 0 ${width} ${height}"${aspectAttr}${styleAttr} role="img" aria-label="Sequence logo (${len} bp)">`
+  );
+
+  if (standalone) {
+    parts.push(`<rect x="0" y="0" width="${width}" height="${height}" fill="#ffffff"/>`);
+  }
+
+  // Subtle 1-bit & 2-bit horizontal reference lines + axes
+  parts.push(
+    `<line x1="${padLeft}" y1="${padTop}" x2="${padLeft + len * colW}" y2="${padTop}" stroke="${gridColor}" stroke-width="0.75" stroke-dasharray="2,2"/>`
+  );
+  parts.push(
+    `<line x1="${padLeft}" y1="${midY}" x2="${padLeft + len * colW}" y2="${midY}" stroke="${gridColor}" stroke-width="0.75" stroke-dasharray="2,2"/>`
+  );
+  parts.push(
+    `<line x1="${padLeft - 1}" y1="${padTop}" x2="${padLeft - 1}" y2="${baseY}" stroke="${axisColor}" stroke-width="1"/>`
+  );
+  parts.push(
+    `<line x1="${padLeft - 1}" y1="${baseY}" x2="${padLeft + len * colW}" y2="${baseY}" stroke="${axisColor}" stroke-width="1"/>`
+  );
+
+  // Y-axis ticks & labels (0, 1, 2 bits)
+  const yFontSize = large ? 10 : 7.5;
+  const yTicks = large
+    ? [
+        { val: "2", y: padTop },
+        { val: "1", y: midY },
+        { val: "0", y: baseY },
+      ]
+    : [
+        { val: "2", y: padTop },
+        { val: "0", y: baseY },
+      ];
+  yTicks.forEach((tk) => {
+    parts.push(
+      `<line x1="${padLeft - 4}" y1="${tk.y}" x2="${padLeft - 1}" y2="${tk.y}" stroke="${axisColor}" stroke-width="1"/>`
+    );
+    parts.push(
+      `<text x="${padLeft - 6}" y="${tk.y + (large ? 3.5 : 2.5)}" text-anchor="end" font-size="${yFontSize}" font-family="sans-serif" fill="${labelColor}">${tk.val}</text>`
+    );
+  });
+
+  if (large) {
+    const labelY = padTop + plotH / 2;
+    parts.push(
+      `<text x="11" y="${labelY}" text-anchor="middle" font-size="10.5" font-weight="600" font-family="sans-serif" fill="${labelColor}" transform="rotate(-90 11 ${labelY})">Bits</text>`
+    );
+  }
+
+  // Render stacked nucleotide glyphs for every position
+  const xFontSize = large ? 10 : 7;
+  for (let i = 0; i < len; i++) {
+    const probs = matrix[i];
+    let entropy = 0;
+    for (let j = 0; j < 4; j++) {
+      if (probs[j] > 0) entropy -= probs[j] * Math.log2(probs[j]);
+    }
+    const ic = Math.max(0, 2 - entropy);
+
+    const stack = [];
+    for (let j = 0; j < 4; j++) {
+      const hBits = probs[j] * ic;
+      if (hBits >= 0.004) {
+        stack.push({ base: DNA_LOGO_BASES[j], hBits, prob: probs[j] });
+      }
+    }
+    stack.sort((a, b) => a.hBits - b.hBits);
+
+    const x = padLeft + i * colW;
+    let curY = baseY;
+
+    if (large) {
+      const posTitle = `Pos ${i + 1}: A ${(probs[0] * 100).toFixed(1)}%, C ${(probs[1] * 100).toFixed(1)}%, G ${(probs[2] * 100).toFixed(1)}%, T ${(probs[3] * 100).toFixed(1)}% (${ic.toFixed(2)} bits)`;
+      parts.push(`<g><title>${posTitle}</title>`);
+      if (!standalone) {
+        parts.push(
+          `<rect x="${x.toFixed(2)}" y="${padTop}" width="${colW}" height="${plotH}" fill="#000000" fill-opacity="0"/>`
+        );
+      }
+    }
+
+    for (let k = 0; k < stack.length; k++) {
+      const item = stack[k];
+      const letterH = (item.hBits / 2) * plotH;
+      const yTop = curY - letterH;
+      const glyph = DNA_LOGO_GLYPHS[item.base];
+      const frAttr = glyph.fillRule ? ` fill-rule="${glyph.fillRule}"` : "";
+      parts.push(
+        `<path d="${glyph.d}"${frAttr} fill="${DNA_LOGO_COLORS[item.base]}" transform="translate(${x.toFixed(2)},${yTop.toFixed(2)}) scale(${(colW / 100).toFixed(4)},${(letterH / 100).toFixed(4)})"/>`
+      );
+      curY = yTop;
+    }
+
+    if (large) {
+      parts.push(`</g>`);
+    }
+
+    // X-axis position labels
+    const posNum = i + 1;
+    const showLabel =
+      large ||
+      posNum === 1 ||
+      posNum === len ||
+      (posNum % 5 === 0 && len - posNum >= 2);
+    if (showLabel) {
+      const cx = x + colW / 2;
+      parts.push(
+        `<text x="${cx.toFixed(2)}" y="${baseY + (large ? 14 : 9)}" text-anchor="middle" font-size="${xFontSize}" font-family="monospace" fill="${labelColor}">${posNum}</text>`
+      );
+    }
+  }
+
+  parts.push(`</svg>`);
+  return parts.join("");
+}
+
+window.parsePwmMatrix = parsePwmMatrix;
+window.buildMotifLogoSvg = buildMotifLogoSvg;
+
+window.closeMotifLogoModal = function () {
+  const overlay = document.getElementById("motif-logo-overlay");
+  const modal = document.getElementById("motif-logo-modal");
+  if (overlay) overlay.style.display = "none";
+  if (modal) modal.style.display = "none";
+};
+
+function openMotifLogoModal(motifInfo) {
+  if (!motifInfo || !motifInfo.matrix) return;
+
+  let overlay = document.getElementById("motif-logo-overlay");
+  let modal = document.getElementById("motif-logo-modal");
+  if (!overlay) {
+    overlay = document.createElement("div");
+    overlay.id = "motif-logo-overlay";
+    overlay.addEventListener("click", window.closeMotifLogoModal);
+    document.body.appendChild(overlay);
+  }
+  if (!modal) {
+    modal = document.createElement("div");
+    modal.id = "motif-logo-modal";
+    document.body.appendChild(modal);
+  }
+
+  const consensus = getPwmConsensus(motifInfo.matrix);
+  const largeSvg = buildMotifLogoSvg(motifInfo.matrix, { large: true });
+  const safeId = escapeMotifHtml(motifInfo.motif_id || "Motif");
+  const safeSource = escapeMotifHtml(motifInfo.source || "Unknown");
+
+  modal.innerHTML = `
+    <div class="motif-logo-modal-header">
+      <div>
+        <div class="motif-logo-modal-title">${safeId} <span class="ora-source-badge" style="margin-left:6px;">${safeSource}</span></div>
+        <div class="motif-logo-modal-sub">${motifInfo.matrix.length} bp &middot; Consensus: <span style="font-family:monospace; font-weight:600;">${escapeMotifHtml(consensus)}</span></div>
+      </div>
+      <button type="button" class="ora-genes-modal-close" id="motif-logo-close-btn" data-tooltip="Close sequence logo preview." data-tooltip-hint="false">&times;</button>
+    </div>
+    <div class="motif-logo-modal-body">${largeSvg}</div>
+    <div class="motif-logo-modal-actions">
+      <button type="button" class="ora-small-btn" id="motif-logo-dl-svg" data-tooltip="Download this sequence logo as a vector SVG file." data-tooltip-hint="false">Download Logo (.svg)</button>
+      <button type="button" class="ora-small-btn" id="motif-logo-dl-pwm" data-tooltip="Download the nucleotide probability matrix (A, C, G, T) for this motif as TSV." data-tooltip-hint="false">Download PWM (.tsv)</button>
+    </div>
+  `;
+
+  overlay.style.display = "block";
+  modal.style.display = "flex";
+
+  const closeBtn = document.getElementById("motif-logo-close-btn");
+  if (closeBtn) closeBtn.addEventListener("click", window.closeMotifLogoModal);
+
+  const safeFileBase =
+    String(motifInfo.motif_id || "motif")
+      .trim()
+      .replace(/[^a-zA-Z0-9._-]+/g, "_")
+      .replace(/^_+|_+$/g, "") || "motif";
+
+  const dlSvgBtn = document.getElementById("motif-logo-dl-svg");
+  if (dlSvgBtn) {
+    dlSvgBtn.addEventListener("click", () => {
+      const svgContent = buildMotifLogoSvg(motifInfo.matrix, { large: true, standalone: true });
+      const blob = new Blob([svgContent], { type: "image/svg+xml;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${safeFileBase}_logo.svg`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 100);
+    });
+  }
+
+  const dlPwmBtn = document.getElementById("motif-logo-dl-pwm");
+  if (dlPwmBtn) {
+    dlPwmBtn.addEventListener("click", () => {
+      const lines = ["Position\tA\tC\tG\tT"];
+      motifInfo.matrix.forEach((row, idx) => {
+        lines.push(`${idx + 1}\t${row[0]}\t${row[1]}\t${row[2]}\t${row[3]}`);
+      });
+      const blob = new Blob([lines.join("\n")], { type: "text/tab-separated-values;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${safeFileBase}_pwm.tsv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 100);
+    });
+  }
+}
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    const modal = document.getElementById("motif-logo-modal");
+    if (modal && modal.style.display === "flex") {
+      window.closeMotifLogoModal();
+    }
+  }
+});
 
 let edgeDetailsRequestSeq = 0;
 
@@ -416,7 +764,14 @@ window.showEdgeDetails = async function (edge) {
         binds.forEach(m => {
             const mId = m.motif_id || "Unknown";
             if (!grouped[mId]) {
-                grouped[mId] = { motif_id: mId, source: m.motif_source || "Unknown", entries: [] };
+                grouped[mId] = {
+                    motif_id: mId,
+                    source: m.motif_source || "Unknown",
+                    pwm: m.pwm ?? null,
+                    entries: []
+                };
+            } else if (grouped[mId].pwm == null && m.pwm != null) {
+                grouped[mId].pwm = m.pwm;
             }
             grouped[mId].entries.push(m);
         });
@@ -434,25 +789,30 @@ window.showEdgeDetails = async function (edge) {
                 const pB = parseFloat(b.p_value) || 0;
                 return pA - pB;
             });
+            g.matrix = parsePwmMatrix(g.pwm);
         });
 
+        const motifCount = groupArray.length;
         let tableHtml = `
-          <div class="detail-row" style="border-top: 1px solid #444; padding-top: 10px; justify-content: space-between; align-items: center; gap: 10px;">
-            <div class="detail-label" style="width:auto; margin:0; color:#bbb;">TF-Promoter Binding Events (${binds.length})</div>
-            <button type="button" id="edge-binds-export-btn" class="ora-small-btn" data-tooltip="Download the TF–promoter binding events table for this edge as TSV.">Download (.tsv)</button>
+          <div class="edge-binds-toolbar">
+            <div class="edge-binds-toolbar-title">
+              <span class="edge-binds-heading">TF-Promoter Binding Events</span>
+              <span class="edge-binds-meta">${motifCount} motif${motifCount === 1 ? "" : "s"} &middot; ${binds.length} unique occurrence${binds.length === 1 ? "" : "s"}</span>
+            </div>
+            <button type="button" id="edge-binds-export-btn" class="ora-small-btn" data-tooltip="Download the TF–promoter binding events table (including PWMs) for this edge as TSV.">Download (.tsv)</button>
           </div>
-          <div style="max-height:250px; overflow-y:auto; border:1px solid #333; border-radius:4px; background:rgba(0,0,0,0.2);">
-            <table style="width:100%; border-collapse:collapse; font-size:0.8rem; color:#eee; text-align:left;">
+          <div class="edge-binds-wrap">
+            <table class="edge-binds-table">
               <thead>
-                <tr style="border-bottom:1px solid #555; background:rgba(255,255,255,0.05);">
-                  <th style="padding:4px;">Motif ID</th>
-                  <th style="padding:4px;">Source</th>
-                  <th style="padding:4px;">Matched Sequence</th>
-                  <th style="padding:4px;">Strand</th>
-                  <th style="padding:4px;">Position</th>
-                  <th style="padding:4px;">P value</th>
-                  <th style="padding:4px;">Q value</th>
-                  <th style="padding:4px;">Occurrence</th>
+                <tr>
+                  <th class="motif-col-header">Motif</th>
+                  <th>Source</th>
+                  <th>Matched Sequence</th>
+                  <th style="text-align:center;">Strand</th>
+                  <th>Position</th>
+                  <th>P value</th>
+                  <th>Q value</th>
+                  <th style="text-align:right;">Occurrence</th>
                 </tr>
               </thead>
               <tbody>
@@ -475,8 +835,13 @@ window.showEdgeDetails = async function (edge) {
           return num.toString();
         };
 
-        groupArray.forEach(g => {
+        groupArray.forEach((g, groupIdx) => {
             const rowCount = g.entries.length;
+            const consensus = g.matrix ? getPwmConsensus(g.matrix) : "";
+            const logoBlockHtml = g.matrix
+                ? `<button type="button" class="motif-logo-btn" data-motif-group-idx="${groupIdx}" data-tooltip="Motif ${escapeMotifHtml(g.motif_id)} (${g.matrix.length} bp, consensus: ${escapeMotifHtml(consensus)}). Click to enlarge or download." data-tooltip-hint="false">${buildMotifLogoSvg(g.matrix, { large: false })}</button>`
+                : "";
+
             g.entries.forEach((m, idx) => {
                 const sLow = getInt(m.start);
                 const eLow = getInt(m.stop);
@@ -484,29 +849,52 @@ window.showEdgeDetails = async function (edge) {
                 const startPos = sLow !== null ? sLow - 2000 : null;
                 const stopPos = eLow !== null ? eLow - 2000 : null;
                 const pos = (startPos !== null && stopPos !== null) ? `[${startPos}, ${stopPos}]` : "-";
+                const isGroupEnd = idx === rowCount - 1;
+                const strandStr = m.strand || "-";
+                const strandClass =
+                  strandStr === "+"
+                    ? "strand-badge strand-plus"
+                    : strandStr === "-"
+                    ? "strand-badge strand-minus"
+                    : "strand-badge";
 
-                tableHtml += `<tr style="border-bottom:1px solid #333;">`;
+                tableHtml += `<tr class="edge-bind-row${isGroupEnd ? " motif-group-end" : ""}">`;
 
                 if (idx === 0) {
                     tableHtml += `
-                        <td rowspan="${rowCount}" style="padding:6px 4px; border-right:1px solid #444; vertical-align:middle;">${m.motif_id || "-"}</td>
-                        <td rowspan="${rowCount}" style="padding:6px 4px; border-right:1px solid #444; vertical-align:middle;">${m.motif_source || "-"}</td>
+                        <td rowspan="${rowCount}" class="motif-cell">
+                          <div class="motif-id-label">${escapeMotifHtml(m.motif_id || "-")}</div>
+                          ${logoBlockHtml}
+                        </td>
+                        <td rowspan="${rowCount}" class="motif-source-cell">
+                          <span class="ora-source-badge">${escapeMotifHtml(m.motif_source || "-")}</span>
+                        </td>
                     `;
                 }
 
                 tableHtml += `
-                  <td style="padding:6px 4px; font-family:monospace; word-break:break-all;">${m.matched_sequence || "-"}</td>
-                  <td style="padding:6px 4px;">${m.strand || "-"}</td>
-                  <td style="padding:6px 4px; white-space:nowrap;">${pos}</td>
-                  <td style="padding:6px 4px; white-space:nowrap;">${formatSci(m.p_value)}</td>
-                  <td style="padding:6px 4px; white-space:nowrap;">${formatSci(m.q_value)}</td>
-                  <td style="padding:6px 4px; white-space:nowrap;">${m.occurrence !== undefined && m.occurrence !== null ? m.occurrence : "-"}</td>
+                  <td class="motif-seq-cell">${escapeMotifHtml(m.matched_sequence || "-")}</td>
+                  <td style="text-align:center;"><span class="${strandClass}">${escapeMotifHtml(strandStr)}</span></td>
+                  <td class="edge-bind-mono">${pos}</td>
+                  <td class="edge-bind-mono edge-bind-pval">${formatSci(m.p_value)}</td>
+                  <td class="edge-bind-mono">${formatSci(m.q_value)}</td>
+                  <td class="edge-bind-mono" style="text-align:right;">${m.occurrence !== undefined && m.occurrence !== null ? m.occurrence : "-"}</td>
                 </tr>`;
             });
         });
 
         tableHtml += `</tbody></table></div>`;
         bindsContainer.innerHTML = tableHtml;
+
+        bindsContainer.querySelectorAll(".motif-logo-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const idx = parseInt(btn.getAttribute("data-motif-group-idx"), 10);
+            const grp = Number.isInteger(idx) ? groupArray[idx] : null;
+            if (grp && grp.matrix) {
+              openMotifLogoModal(grp);
+            }
+          });
+        });
 
         const edgeExportBtn = document.getElementById("edge-binds-export-btn");
         if (edgeExportBtn) {

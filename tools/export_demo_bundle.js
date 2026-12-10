@@ -279,6 +279,7 @@ async function main() {
 
     const directedPairs = Array.from(directedPairsMap.values());
     const bindsByPair = {};
+    const pwmsByMotif = {};
     const BINDS_BATCH = 500;
     for (let i = 0; i < directedPairs.length; i += BINDS_BATCH) {
       const batch = directedPairs.slice(i, i + BINDS_BATCH);
@@ -290,6 +291,7 @@ async function main() {
                pair.target AS target,
                m.id AS motif_id,
                m.source AS motif_source,
+               m.pwm AS pwm,
                b.strand AS strand,
                b.score AS score,
                b.p_value AS p_value,
@@ -305,8 +307,13 @@ async function main() {
       bindsResult.records.forEach((r) => {
         const key = `${r.get("source")}->${r.get("target")}`;
         if (!bindsByPair[key]) bindsByPair[key] = [];
+        const motifId = r.get("motif_id");
+        const pwmVal = r.get("pwm");
+        if (motifId && pwmVal !== null && pwmVal !== undefined && !(motifId in pwmsByMotif)) {
+          pwmsByMotif[motifId] = pwmVal;
+        }
         bindsByPair[key].push({
-          motif_id: r.get("motif_id"),
+          motif_id: motifId,
           motif_source: r.get("motif_source"),
           strand: r.get("strand"),
           score: r.get("score"),
@@ -481,7 +488,7 @@ async function main() {
       "network.json": { format: "compact-v1", nodes: demoNodes, edges: compactEdges },
       "clusters.json": clustersPayload,
       "metadata.json": metadataById,
-      "regulation.json": { edges: regEdges, bindsByPair },
+      "regulation.json": { edges: regEdges, bindsByPair, pwmsByMotif },
       "ora_annotations.json": oraAnnotationsPayload,
     };
 
