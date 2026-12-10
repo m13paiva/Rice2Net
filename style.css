@@ -1192,3 +1192,44 @@ body.light-mode .ora-gene-primary-name {
     font-size: 0.78rem;
     opacity: 0.72;
 }
+
+/* --- UI CONTROL HOVER TOOLTIP --- */
+#ui-hover-tooltip {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 10050;
+    max-width: 270px;
+    padding: 7px 10px;
+    border-radius: 6px;
+    background: rgba(18, 18, 18, 0.96);
+    border: 1px solid #555;
+    color: #f0f0f0;
+    font-size: 0.79rem;
+    line-height: 1.38;
+    font-weight: 400;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+    pointer-events: none;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.12s ease;
+    word-wrap: break-word;
+}
+
+#ui-hover-tooltip.visible {
+    opacity: 1;
+    visibility: visible;
+}
+
+#ui-hover-tooltip .ui-tt-hint {
+    margin-top: 4px;
+    font-size: 0.69rem;
+    opacity: 0.62;
+}
+
+body.light-mode #ui-hover-tooltip {
+    background: rgba(255, 255, 255, 0.98);
+    border-color: #bbb;
+    color: #222;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.16);
+}

@@ -855,5 +855,326 @@ window.exportPNG = function () {
   }, 50);
 };
 
+/**
+ * Promoter-binding motif TSV export helpers & exporters.
+ * Shared by both the Analyze -> Promoter-Binding Motifs bulk export and the
+ * per-edge download action inside Edge Details.
+ */
+const PROMOTER_BIND_SOURCE_PRIORITY = {
+  "PlantTFDB": 1,
+  "JASPAR Core": 2,
+  "JASPAR Unvalidated": 3,
+  "CIS-BP": 4,
+};
+
+const PROMOTER_BIND_TSV_HEADERS = [
+  "Source",
+  "Target",
+  "Weight",
+  "Z_Score",
+  "Sign",
+  "Motif_ID",
+  "Motif_Source",
+  "Matched_Sequence",
+  "Strand",
+  "Position",
+  "Position_Start",
+  "Position_Stop",
+  "P_Value",
+  "Q_Value",
+  "Occurrence",
+];
+
+function parsePromoterBindInt(val) {
+  if (val === null || val === undefined) return null;
+  if (typeof val === "object" && "low" in val) return val.low;
+  const parsed = parseInt(val, 10);
+  return isNaN(parsed) ? null : parsed;
+}
+
+function cleanExportTsvCell(value) {
+  if (value === null || value === undefined) return "";
+  return String(value).replace(/[\t\r\n]+/g, " ");
+}
+
+function sortPromoterBindEntries(binds) {
+  if (!Array.isArray(binds)) return [];
+  const getPriority = (src) => PROMOTER_BIND_SOURCE_PRIORITY[src] || 99;
+  return [...binds].sort((a, b) => {
+    const pA = getPriority(a && a.motif_source);
+    const pB = getPriority(b && b.motif_source);
+    if (pA !== pB) return pA - pB;
+    const mA = String((a && a.motif_id) || "Unknown");
+    const mB = String((b && b.motif_id) || "Unknown");
+    const cmp = mA.localeCompare(mB);
+    if (cmp !== 0) return cmp;
+    const pvA = parseFloat(a && a.p_value);
+    const pvB = parseFloat(b && b.p_value);
+    const nA = Number.isFinite(pvA) ? pvA : 0;
+    const nB = Number.isFinite(pvB) ? pvB : 0;
+    return nA - nB;
+  });
+}
+
+function buildPromoterBindTsvRow(edgeMeta, bind) {
+  const sLow = parsePromoterBindInt(bind && bind.start);
+  const eLow = parsePromoterBindInt(bind && bind.stop);
+  const startPos = sLow !== null ? sLow - 2000 : null;
+  const stopPos = eLow !== null ? eLow - 2000 : null;
+  const posStr = startPos !== null && stopPos !== null ? `[${startPos}, ${stopPos}]` : "";
+  const occVal = parsePromoterBindInt(bind && bind.occurrence);
+
+  return [
+    cleanExportTsvCell(edgeMeta.sourceOut),
+    cleanExportTsvCell(edgeMeta.targetOut),
+    cleanExportTsvCell(edgeMeta.weight),
+    cleanExportTsvCell(edgeMeta.z_score),
+    cleanExportTsvCell(edgeMeta.sign),
+    cleanExportTsvCell(bind && bind.motif_id),
+    cleanExportTsvCell(bind && bind.motif_source),
+    cleanExportTsvCell(bind && bind.matched_sequence),
+    cleanExportTsvCell(bind && bind.strand),
+    cleanExportTsvCell(posStr),
+    startPos !== null ? String(startPos) : "",
+    stopPos !== null ? String(stopPos) : "",
+    cleanExportTsvCell(bind && bind.p_value),
+    cleanExportTsvCell(bind && bind.q_value),
+    occVal !== null ? String(occVal) : "",
+  ].join("\t");
+}
+
+function downloadTsvFile(content, filename) {
+  const blob = new Blob([content], { type: "text/tab-separated-values;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 100);
+}
+
+/**
+ * Exports TF-promoter binding events for a single directed regulation edge as a TSV file.
+ * @param {Object} edgeMeta - Edge metadata ({ sourceNode, targetNode, sourceId, targetId, weight, z_score, sign }).
+ * @param {Array<Object>} binds - Binding event records fetched for this directed edge.
+ */
+window.exportEdgeBindsTSV = function (edgeMeta, binds) {
+  try {
+    if (!Array.isArray(binds) || binds.length === 0) {
+      alert("No promoter-binding events available to export for this edge.");
+      return;
+    }
+
+    const sourceOut =
+      edgeMeta && edgeMeta.sourceNode && window.getExportNodeId
+        ? window.getExportNodeId(edgeMeta.sourceNode)
+        : String((edgeMeta && (edgeMeta.sourceOut || edgeMeta.sourceId)) || "");
+    const targetOut =
+      edgeMeta && edgeMeta.targetNode && window.getExportNodeId
+        ? window.getExportNodeId(edgeMeta.targetNode)
+        : String((edgeMeta && (edgeMeta.targetOut || edgeMeta.targetId)) || "");
+
+    const normalizedMeta = {
+      sourceOut,
+      targetOut,
+      weight:
+        edgeMeta && edgeMeta.weight !== undefined && edgeMeta.weight !== null
+          ? edgeMeta.weight
+          : "1",
+      z_score:
+        edgeMeta && edgeMeta.z_score !== undefined && edgeMeta.z_score !== null
+          ? edgeMeta.z_score
+          : "",
+      sign: (edgeMeta && edgeMeta.sign) || "",
+    };
+
+    const sortedBinds = sortPromoterBindEntries(binds);
+    const rows = [PROMOTER_BIND_TSV_HEADERS.join("\t")];
+    sortedBinds.forEach((b) => {
+      rows.push(buildPromoterBindTsvRow(normalizedMeta, b));
+    });
+
+    const sanitizeFilePart = (val) =>
+      String(val || "unknown")
+        .trim()
+        .replace(/[^a-zA-Z0-9._-]+/g, "_")
+        .replace(/^_+|_+$/g, "") || "unknown";
+
+    const filename = `promoter_binding_${sanitizeFilePart(sourceOut)}_to_${sanitizeFilePart(targetOut)}.tsv`;
+    downloadTsvFile(rows.join("\n"), filename);
+  } catch (e) {
+    console.error("Failed to export edge promoter-binding events TSV:", e);
+    alert("Promoter-binding export failed. Please check the browser console for details.");
+  }
+};
+
+let isExportingRegulationBinds = false;
+
+/**
+ * Fetches and exports a TSV table containing all TF-promoter binding events
+ * across every visible regulation edge from the active Promoter-Binding Motifs analysis.
+ */
+window.exportRegulationBindsTSV = async function () {
+  if (isExportingRegulationBinds) return;
+  isExportingRegulationBinds = true;
+
+  const exportBtn = document.getElementById("pbm-export-btn");
+  const originalBtnText = exportBtn ? exportBtn.textContent : null;
+  const loader = document.getElementById("loader");
+  const loaderText = document.getElementById("loader-text");
+  const progressBar = document.getElementById("progress-bar");
+
+  try {
+    if (typeof window.reapplyColors === "function") window.reapplyColors();
+
+    const visibleNodeMap = new Map();
+    for (let i = 0; i < nodes.length; i++) {
+      const n = nodes[i];
+      if (!n || n.isDummy || String(n.id).startsWith("__dummy")) continue;
+      if ((n.isRogue && !VISIBILITY_STATE.Rogue) || n.color === CONFIG.visuals.colors.Transparent) continue;
+      visibleNodeMap.set(String(n.id), n);
+    }
+
+    const directedEdges = [];
+    const seenDirectedKeys = new Set();
+    const uniqueQueryPairs = [];
+    const seenQueryKeys = new Set();
+
+    links.forEach((l) => {
+      if (!l || !l.has_regulates || !Array.isArray(l.directions) || l.directions.length === 0) return;
+
+      const weight = l.weight !== undefined && l.weight !== null ? l.weight : (l.value || l.w || "1");
+      const zScoreVal = l.z_score !== undefined && l.z_score !== null ? l.z_score : "";
+      const signVal = l.sign || "";
+
+      l.directions.forEach((dir) => {
+        if (!dir || !dir.src || !dir.tgt) return;
+        const dirSrcId = String(dir.src);
+        const dirTgtId = String(dir.tgt);
+        const dirSrcNode = visibleNodeMap.get(dirSrcId);
+        const dirTgtNode = visibleNodeMap.get(dirTgtId);
+        if (!dirSrcNode || !dirTgtNode) return;
+
+        const directedKey = `${dirSrcId}->${dirTgtId}`;
+        if (seenDirectedKeys.has(directedKey)) return;
+        seenDirectedKeys.add(directedKey);
+
+        const lookupSource = String(dirSrcNode.rap_id || dirSrcId);
+        const lookupTarget = String(dirTgtNode.rap_id || dirTgtId);
+        const queryKey = `${lookupSource}->${lookupTarget}`;
+
+        if (!seenQueryKeys.has(queryKey)) {
+          seenQueryKeys.add(queryKey);
+          uniqueQueryPairs.push({ source: lookupSource, target: lookupTarget });
+        }
+
+        const sourceOut = window.getExportNodeId ? window.getExportNodeId(dirSrcNode) : dirSrcId;
+        const targetOut = window.getExportNodeId ? window.getExportNodeId(dirTgtNode) : dirTgtId;
+        if (!sourceOut || !targetOut) return;
+
+        directedEdges.push({
+          queryKey,
+          sourceOut,
+          targetOut,
+          weight,
+          z_score: zScoreVal,
+          sign: signVal,
+        });
+      });
+    });
+
+    if (directedEdges.length === 0) {
+      alert("No regulation edges available to export. Run Promoter-Binding Motifs analysis first.");
+      return;
+    }
+
+    directedEdges.sort((a, b) => {
+      const sCmp = String(a.sourceOut).localeCompare(String(b.sourceOut));
+      if (sCmp !== 0) return sCmp;
+      return String(a.targetOut).localeCompare(String(b.targetOut));
+    });
+
+    if (exportBtn) {
+      exportBtn.disabled = true;
+      exportBtn.textContent = "EXPORTING...";
+    }
+    if (document.body && document.body.classList) {
+      document.body.classList.add("is-loading");
+    }
+    if (loader && loaderText) {
+      loader.style.display = "block";
+      loaderText.innerText = "EXPORTING PROMOTER-BINDING EVENTS... 0%";
+      if (progressBar) progressBar.style.width = "0%";
+    }
+
+    const activeSources =
+      window.REGULATION_STATE &&
+      Array.isArray(window.REGULATION_STATE.sources) &&
+      window.REGULATION_STATE.sources.length > 0
+        ? window.REGULATION_STATE.sources
+        : null;
+
+    const isHttpMode = !window.RICE2NET_API || window.RICE2NET_API.getMode() === "http";
+    const batchSize = isHttpMode ? 250 : uniqueQueryPairs.length;
+    const totalBatches = Math.max(1, Math.ceil(uniqueQueryPairs.length / batchSize));
+    const allBindsByPair = Object.create(null);
+
+    for (let i = 0; i < uniqueQueryPairs.length; i += batchSize) {
+      const batchPairs = uniqueQueryPairs.slice(i, i + batchSize);
+      const data = await window.RICE2NET_API.getBindsBatch(batchPairs, activeSources);
+      const bindsByPair = (data && data.bindsByPair) || {};
+      Object.keys(bindsByPair).forEach((k) => {
+        allBindsByPair[k] = bindsByPair[k];
+      });
+
+      if (loaderText && progressBar) {
+        const currentBatch = Math.floor(i / batchSize) + 1;
+        const pct = Math.round((currentBatch / totalBatches) * 100);
+        loaderText.innerText = `EXPORTING PROMOTER-BINDING EVENTS... ${pct}%`;
+        progressBar.style.width = `${pct}%`;
+      }
+
+      if (isHttpMode && totalBatches > 1) {
+        await new Promise((r) => setTimeout(r, 10));
+      }
+    }
+
+    const rows = [PROMOTER_BIND_TSV_HEADERS.join("\t")];
+    let eventCount = 0;
+
+    directedEdges.forEach((edgeMeta) => {
+      const binds = allBindsByPair[edgeMeta.queryKey];
+      if (!Array.isArray(binds) || binds.length === 0) return;
+      const sortedBinds = sortPromoterBindEntries(binds);
+      sortedBinds.forEach((b) => {
+        rows.push(buildPromoterBindTsvRow(edgeMeta, b));
+        eventCount++;
+      });
+    });
+
+    if (eventCount === 0) {
+      alert("No promoter-binding events found for the current regulation edges.");
+      return;
+    }
+
+    downloadTsvFile(rows.join("\n"), "promoter_binding_events.tsv");
+  } catch (e) {
+    console.error("Failed to export promoter-binding events TSV:", e);
+    alert("Promoter-binding events export failed. Please check the browser console for details.");
+  } finally {
+    isExportingRegulationBinds = false;
+    if (loader) loader.style.display = "none";
+    if (exportBtn) {
+      exportBtn.disabled = false;
+      if (originalBtnText !== null) exportBtn.textContent = originalBtnText;
+    }
+    if (document.body && document.body.classList) {
+      document.body.classList.remove("is-loading");
+    }
+  }
+};
+
 initExportControls();
 window.addEventListener("load", initExportControls);
