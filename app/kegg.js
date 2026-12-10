@@ -134,7 +134,7 @@ window.toggleKeggPreview = function (code, geneId) {
   detailContent.innerHTML = `
     <div class="preview-wrapper">
       <div class="preview-controls">
-        <button class="btn-back" onclick="window.restoreDetails()">
+        <button class="btn-back" data-tooltip="Return to the gene annotations panel." data-tooltip-hint="false" onclick="window.restoreDetails()">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
             <path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/>
           </svg>

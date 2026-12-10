@@ -59,7 +59,13 @@
                             <li><strong>Interactive Clusters &amp; ORA Report:</strong> Only clusters with significant ORA terms are displayed. Use the legend to recolor clusters, toggle visibility, or click any cluster name (or the header ORA icon) to open the <strong>ORA Report</strong> modal, where clusters can be renamed, merged, or deleted. The report includes source filters, multi-parameter sorting, horizontal <strong>Fold</strong> bar plots, clickable <code>X</code>/<code>Y</code> overlap gene popups (with Node Details links and <code>.tsv</code>/<code>.txt</code> downloads), and TSV exports.</li>
                         </ul>
                     </li>
-                    <li><strong>Promoter-Binding Motifs:</strong> Queries TF–promoter regulatory edges across the visible graph filtered by selectable motif sources (<strong>PlantTFDB</strong>, <strong>JASPAR Core</strong>, <strong>JASPAR Unvalidated</strong>, and <strong>CIS-BP</strong>). Running a search replaces prior regulation results and adds <strong>Regulation</strong> to the Edge Legend (initially visible) for instant show/hide toggling without re-querying the database.</li>
+                    <li><strong>Promoter-Binding Motifs:</strong> Queries TF–promoter regulatory edges across the visible graph filtered by selectable motif sources (<strong>PlantTFDB</strong>, <strong>JASPAR Core</strong>, <strong>JASPAR Unvalidated</strong>, and <strong>CIS-BP</strong>).
+                        <ul>
+                            <li><strong>Regulation Discovery &amp; Legend:</strong> Running a search replaces prior regulation results, draws directional regulatory arrows, and adds <strong>Regulation</strong> to the Edge Legend (initially visible) for instant show/hide toggling without re-querying the database.</li>
+                            <li><strong>Export Binding Events (.tsv):</strong> Shown inside <em>Promoter-Binding Motifs</em> once regulatory edges are found. Batch-exports a <code>.tsv</code> table (<code>promoter_binding_events.tsv</code>) for every visible directed regulation edge containing all source-filtered TF–promoter binding events (<code>Source</code>, <code>Target</code>, <code>Weight</code>, <code>Z_Score</code>, <code>Sign</code>, <code>Motif_ID</code>, <code>Motif_Source</code>, <code>Matched_Sequence</code>, <code>Strand</code>, <code>Position</code>, <code>Position_Start</code>, <code>Position_Stop</code>, <code>P_Value</code>, <code>Q_Value</code>, and <code>Occurrence</code>), respecting the active <strong>Locus ID Format</strong>.</li>
+                            <li><strong>Edge Details &amp; Single-Edge Download:</strong> Clicking any regulatory edge in Select mode displays its source-filtered TF–promoter binding events table together with a <strong>Download (.tsv)</strong> button to export that individual edge's binding events (<code>promoter_binding_&lt;Source&gt;_to_&lt;Target&gt;.tsv</code>).</li>
+                        </ul>
+                    </li>
                 </ul>
             </details>
 
@@ -77,7 +83,7 @@
                 <summary>Export</summary>
                 <p>The <strong>Export</strong> suite allows users to extract visualizations and tabular data.</p>
                 <ul>
-                    <li><strong>Locus ID Format:</strong> A toggle that defines whether exported data files prioritize RAP-DB or MSU formatting for gene identifiers.</li>
+                    <li><strong>Locus ID Format:</strong> A toggle that defines whether exported data files (Edges, Genes, ORA gene lists, and Promoter-Binding Events) prioritize RAP-DB or MSU formatting for gene identifiers.</li>
                     <li><strong>Export Image (.png):</strong> Generates a high-resolution snapshot of the canvas and active node/cluster legends. A "Show all edges" toggle forces the renderer to paint edges connected to transparent (hidden) nodes.</li>
                     <li><strong>Export Edges (.tsv):</strong> Downloads visible topological links, including source/target mapping, edge weights, Z-scores (when present), directionality flags, interaction signs (<code>+</code>/<code>-</code>), and active cluster metadata (names, colors, p-value threshold, and <code>Source_Cluster</code> / <code>Target_Cluster</code> columns).</li>
                     <li><strong>Export Layout (.json):</strong> Saves spatial coordinates (<code>x</code>, <code>y</code>), node/edge metadata (including <code>weight</code>, <code>z_score</code>, and <code>sign</code>), and active cluster definitions (genes, names, colors, and ORA threshold), allowing the user to import and restore the visualization.</li>
