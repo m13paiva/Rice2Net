@@ -401,6 +401,7 @@ app.get("/api/network/edges/binds", async (req, res) => {
       ${motifSources ? "WHERE m.source IN $motifSources" : ""}
       RETURN m.id AS motif_id,
              m.source AS motif_source,
+             m.pwm AS pwm,
              b.strand AS strand,
              b.score AS score,
              b.p_value AS p_value,
@@ -420,6 +421,7 @@ app.get("/api/network/edges/binds", async (req, res) => {
       return {
         motif_id: r.get("motif_id"),
         motif_source: r.get("motif_source"),
+        pwm: r.get("pwm") ?? null,
         strand: r.get("strand"),
         score: r.get("score"),
         p_value: r.get("p_value"),
@@ -485,6 +487,7 @@ app.post("/api/network/edges/binds", async (req, res) => {
              pair.target AS target,
              m.id AS motif_id,
              m.source AS motif_source,
+             m.pwm AS pwm,
              b.strand AS strand,
              b.score AS score,
              b.p_value AS p_value,
@@ -498,18 +501,25 @@ app.post("/api/network/edges/binds", async (req, res) => {
     );
 
     const bindsByPair = {};
+    const pwmsByMotif = {};
     result.records.forEach((r) => {
       const src = r.get("source");
       const tgt = r.get("target");
       const key = `${src}->${tgt}`;
       if (!bindsByPair[key]) bindsByPair[key] = [];
 
+      const motifId = r.get("motif_id");
+      const pwmVal = r.get("pwm");
+      if (motifId && pwmVal !== null && pwmVal !== undefined && !(motifId in pwmsByMotif)) {
+        pwmsByMotif[motifId] = pwmVal;
+      }
+
       const sVal = r.get("start");
       const eVal = r.get("stop");
       const occVal = r.get("occurrence");
 
       bindsByPair[key].push({
-        motif_id: r.get("motif_id"),
+        motif_id: motifId,
         motif_source: r.get("motif_source"),
         strand: r.get("strand"),
         score: r.get("score"),
@@ -522,7 +532,7 @@ app.post("/api/network/edges/binds", async (req, res) => {
       });
     });
 
-    res.json({ bindsByPair });
+    res.json({ bindsByPair, pwmsByMotif });
   } catch (error) {
     console.error("Batch binds query error:", error);
     res.status(500).json({ error: "Failed to query motif binding data in batch." });
