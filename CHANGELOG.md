@@ -7,15 +7,21 @@ All notable changes to Rice2Net are listed here.
 ## [2.0.4]
 
 ### Added
-- **Promoter-Binding Events TSV Exports (`index.html`, `app/exporters.js`, `app/analyze.js`, `app/interactions.js`):**
+- **Promoter-Binding Motif Sequence Logos (`server/server.js`, `app/api.js`, `app/interactions.js`, `style.css`, `tools/export_demo_bundle.js`, `demo_data/regulation.json`):**
+  - Exposed `Motif.pwm` (`[A, C, G, T]` probability matrices) from `GET /api/network/edges/binds`, deduplicated `pwmsByMotif` from `POST /api/network/edges/binds`, and `pwmsByMotif` in `demo_data/regulation.json` (plus `tools/export_demo_bundle.js`) so motif logos and PWM exports work in both Neo4j backend and Static Web Demo modes.
+  - Replaced the `Motif ID` column in Edge Details with a **Motif** column rendering each motif ID above a borderless, column-width, aspect-preserving vector SVG DNA sequence logo computed in information-content bits ($R_i = 2 - H_i$).
+  - Clicking any inline sequence logo opens an enlarged preview modal displaying the motif ID, source badge, length, consensus sequence, per-position bit hover breakdowns, **Download Logo (.svg)**, and **Download PWM (.tsv)**.
+- **Promoter-Binding Events TSV Exports with PWMs (`index.html`, `app/exporters.js`, `app/analyze.js`, `app/interactions.js`):**
   - Added an **Export Binding Events (.tsv)** button inside *Analyze → Promoter-Binding Motifs* (shown when regulatory edges are found) that batch-fetches via `RICE2NET_API.getBindsBatch` and downloads `promoter_binding_events.tsv` across every visible directed regulation edge (including both directions for bidirectional edges), filtered by the active motif sources and respecting the active **Locus ID Format** (`RAP IDs` / `MSU IDs`).
-  - Added a **Download (.tsv)** button directly inside the Edge Details **TF-Promoter Binding Events** header to download the individual edge's binding events (`promoter_binding_<Source>_to_<Target>.tsv`) with matching columns (`Source`, `Target`, `Weight`, `Z_Score`, `Sign`, `Motif_ID`, `Motif_Source`, `Matched_Sequence`, `Strand`, `Position`, `Position_Start`, `Position_Stop`, `P_Value`, `Q_Value`, `Occurrence`) and TSS-relative coordinates, plus a request-sequence guard preventing stale async responses when switching edges rapidly.
+  - Added a **Download (.tsv)** button directly inside the Edge Details **TF-Promoter Binding Events** toolbar to download the individual edge's binding events (`promoter_binding_<Source>_to_<Target>.tsv`) with matching columns (`Source`, `Target`, `Weight`, `Z_Score`, `Sign`, `Motif_ID`, `Motif_Source`, `Matched_Sequence`, `Strand`, `Position`, `Position_Start`, `Position_Stop`, `P_Value`, `Q_Value`, `Occurrence`, and `PWM`) and TSS-relative coordinates, plus a request-sequence guard preventing stale async responses when switching edges rapidly.
 - **UI Control Hover Descriptions (`style.css`, `app/ui.js`, `index.html`, `app/controls.js`, `app/legends.js`, `app/interactions.js`, `app/analyze.js`, `app/kegg.js`):**
   - Added a theme-aware floating hover tooltip (`#ui-hover-tooltip`) driven by delegated `data-tooltip` attributes across all static and dynamic interactive controls (toolbar, sidebar inputs/sliders/toggles/buttons, dynamic Z-Score slider, context menu, legends, Edge/Node Details, ORA Report modal, term-gene popup, and KEGG viewer), providing concise control summaries with a hint to **About Rice2Net** for complete documentation.
 
 ### Changed
+- **Refreshed Edge Details Promoter-Binding Table (`app/interactions.js`, `style.css`):**
+  - Redesigned the Edge Details **TF-Promoter Binding Events** table to match the ORA Report styling, with a toolbar header showing motif and unique occurrence counts alongside **Download (.tsv)**, clean borderless sticky uppercase headers, soft horizontal group dividers, source and strand badges, tabular monospace metrics, and full Dark/Light mode parity.
 - **Documentation (`README.md`, `homepage.html`):**
-  - Updated *Usage → Analyze → Promoter-Binding Motifs*, *Usage → Export → Locus ID Format*, and Architecture module/endpoint descriptions to document bulk and per-edge promoter-binding TSV exports and UI hover descriptions.
+  - Updated *Usage → Analyze → Promoter-Binding Motifs*, *Usage → Export → Locus ID Format*, and Architecture module/endpoint descriptions to document motif sequence logos, bulk and per-edge promoter-binding TSV exports with PWMs, and UI hover descriptions.
 
 ---
 

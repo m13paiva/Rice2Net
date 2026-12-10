@@ -1233,3 +1233,279 @@ body.light-mode #ui-hover-tooltip {
     color: #222;
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.16);
 }
+
+/* --- EDGE DETAILS PROMOTER-BINDING TABLE & MOTIF SEQUENCE LOGOS (ORA-INSPIRED) --- */
+.edge-binds-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 18px;
+    margin-bottom: 12px;
+    padding: 10px 12px;
+    border-radius: 6px;
+    background: rgba(128, 128, 128, 0.1);
+    border: 1px solid rgba(128, 128, 128, 0.25);
+}
+
+.edge-binds-toolbar-title {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.edge-binds-heading {
+    font-size: 0.85rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+}
+
+.edge-binds-meta {
+    font-size: 0.8rem;
+    opacity: 0.72;
+}
+
+.edge-binds-wrap {
+    max-height: 460px;
+    overflow: auto;
+}
+
+.edge-binds-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.85rem;
+    color: inherit;
+    text-align: left;
+}
+
+.edge-binds-table th {
+    text-align: left;
+    padding: 8px 8px;
+    border-bottom: 2px solid #555;
+    font-size: 0.76rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    opacity: 0.82;
+    position: sticky;
+    top: 0;
+    background: #141414;
+    z-index: 2;
+    white-space: nowrap;
+}
+
+body.light-mode .edge-binds-table th {
+    background: #fff;
+    border-bottom-color: #ccc;
+}
+
+.edge-binds-table td {
+    padding: 8px 8px;
+    border-bottom: 1px solid rgba(128, 128, 128, 0.18);
+    vertical-align: middle;
+}
+
+.edge-binds-table tbody tr.motif-group-end td,
+.edge-binds-table td.motif-cell,
+.edge-binds-table td.motif-source-cell {
+    border-bottom: 1px solid rgba(128, 128, 128, 0.36);
+}
+
+.edge-binds-table tbody tr.edge-bind-row:hover td:not(.motif-cell):not(.motif-source-cell) {
+    background: rgba(77, 184, 255, 0.06);
+}
+
+body.light-mode .edge-binds-table tbody tr.edge-bind-row:hover td:not(.motif-cell):not(.motif-source-cell) {
+    background: rgba(25, 118, 210, 0.05);
+}
+
+.motif-col-header,
+.motif-cell {
+    width: 24%;
+    min-width: 195px;
+    max-width: 280px;
+}
+
+.motif-cell {
+    padding-right: 12px;
+}
+
+.motif-source-cell {
+    white-space: nowrap;
+}
+
+.motif-id-label {
+    font-weight: 600;
+    font-size: 0.84rem;
+    font-family: monospace;
+    margin-bottom: 4px;
+    white-space: nowrap;
+}
+
+.motif-logo-btn {
+    display: block;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    text-align: left;
+    transition: opacity 0.15s ease, filter 0.15s ease;
+}
+
+.motif-logo-btn:hover {
+    opacity: 0.92;
+    filter: brightness(1.1);
+}
+
+body.light-mode .motif-logo-btn:hover {
+    filter: brightness(0.95);
+}
+
+.motif-logo-btn .motif-logo-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-height: 68px;
+}
+
+.motif-seq-cell {
+    font-family: monospace;
+    font-size: 0.83rem;
+    letter-spacing: 0.04em;
+    word-break: break-all;
+}
+
+.edge-bind-mono {
+    font-family: monospace;
+    font-size: 0.82rem;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.edge-bind-pval {
+    font-weight: 600;
+}
+
+.strand-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 22px;
+    height: 20px;
+    padding: 0 5px;
+    border-radius: 4px;
+    font-family: monospace;
+    font-size: 0.78rem;
+    font-weight: 700;
+    background: rgba(128, 128, 128, 0.18);
+    color: inherit;
+}
+
+.strand-badge.strand-plus {
+    background: rgba(34, 197, 94, 0.16);
+    color: #4ade80;
+}
+
+.strand-badge.strand-minus {
+    background: rgba(245, 158, 11, 0.18);
+    color: #fbbf24;
+}
+
+body.light-mode .strand-badge.strand-plus {
+    background: rgba(22, 163, 74, 0.12);
+    color: #15803d;
+}
+
+body.light-mode .strand-badge.strand-minus {
+    background: rgba(217, 119, 6, 0.14);
+    color: #b45309;
+}
+
+/* --- ENLARGED MOTIF SEQUENCE LOGO MODAL --- */
+#motif-logo-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.65);
+    z-index: 410;
+}
+
+#motif-logo-modal {
+    display: none;
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 411;
+    width: min(820px, 92vw);
+    max-height: 85vh;
+    background: #1c1c1c;
+    border: 1px solid #555;
+    border-radius: 8px;
+    box-shadow: 0 14px 44px rgba(0, 0, 0, 0.75);
+    color: #eee;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+body.light-mode #motif-logo-modal {
+    background: #ffffff;
+    border-color: #bbb;
+    color: #222;
+}
+
+.motif-logo-modal-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 18px;
+    border-bottom: 1px solid #3a3a3a;
+}
+
+body.light-mode .motif-logo-modal-header {
+    border-bottom-color: #ddd;
+}
+
+.motif-logo-modal-title {
+    font-size: 1.05rem;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.motif-logo-modal-sub {
+    margin-top: 4px;
+    font-size: 0.82rem;
+    opacity: 0.78;
+}
+
+.motif-logo-modal-body {
+    padding: 18px 20px 12px 20px;
+    overflow-x: auto;
+    display: flex;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0.18);
+}
+
+body.light-mode .motif-logo-modal-body {
+    background: #fafbfc;
+}
+
+.motif-logo-modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 12px 18px;
+    border-top: 1px solid #3a3a3a;
+}
+
+body.light-mode .motif-logo-modal-actions {
+    border-top-color: #ddd;
+}

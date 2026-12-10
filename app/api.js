@@ -144,6 +144,7 @@
       return {
         regPairMap: staticCache.regPairMap,
         bindsPairMap: staticCache.bindsPairMap,
+        pwmsByMotif: staticCache.pwmsByMotif || {},
       };
     }
 
@@ -197,12 +198,22 @@
     }
 
     const bindsObj = raw && (raw.bindsByPair || raw.binds);
+    const pwmsByMotif =
+      raw && raw.pwmsByMotif && typeof raw.pwmsByMotif === "object"
+        ? raw.pwmsByMotif
+        : {};
     if (bindsObj && typeof bindsObj === "object") {
       Object.entries(bindsObj).forEach(([key, binds]) => {
         if (Array.isArray(binds)) {
-          bindsPairMap.set(key, binds);
+          const hydrated = binds.map((b) => {
+            if (b && b.pwm == null && b.motif_id && pwmsByMotif[b.motif_id] !== undefined) {
+              return { ...b, pwm: pwmsByMotif[b.motif_id] };
+            }
+            return b;
+          });
+          bindsPairMap.set(key, hydrated);
           const parts = key.split("->");
-          if (parts.length === 2 && binds.length > 0) {
+          if (parts.length === 2 && hydrated.length > 0) {
             addDirection(parts[0], parts[1]);
           }
         }
@@ -212,7 +223,8 @@
     staticCache.regulation = raw;
     staticCache.regPairMap = regPairMap;
     staticCache.bindsPairMap = bindsPairMap;
-    return { regPairMap, bindsPairMap };
+    staticCache.pwmsByMotif = pwmsByMotif;
+    return { regPairMap, bindsPairMap, pwmsByMotif };
   }
 
   /**
@@ -470,7 +482,7 @@
     }
 
     if (getMode() === "static") {
-      const { bindsPairMap } = await loadStaticRegulation();
+      const { bindsPairMap, pwmsByMotif } = await loadStaticRegulation();
       const sourceSet = normalizeStaticSourceSet(sources);
       const bindsByPair = {};
       pairs.forEach((p) => {
@@ -484,7 +496,7 @@
           bindsByPair[key] = list;
         }
       });
-      return { bindsByPair };
+      return { bindsByPair, pwmsByMotif: pwmsByMotif || {} };
     }
 
     const bodyPayload = { pairs };
@@ -497,7 +509,21 @@
     });
 
     if (res.ok) {
-      return res.json();
+      const payload = await res.json();
+      const pwmsByMotif = (payload && payload.pwmsByMotif) || {};
+      const bindsByPair = (payload && payload.bindsByPair) || {};
+      if (Object.keys(pwmsByMotif).length > 0) {
+        Object.values(bindsByPair).forEach((list) => {
+          if (!Array.isArray(list)) return;
+          for (let i = 0; i < list.length; i++) {
+            const b = list[i];
+            if (b && b.pwm == null && b.motif_id && pwmsByMotif[b.motif_id] !== undefined) {
+              b.pwm = pwmsByMotif[b.motif_id];
+            }
+          }
+        });
+      }
+      return { bindsByPair, pwmsByMotif };
     }
 
     // Fallback to individual GET calls if batch endpoint unavailable

@@ -883,6 +883,7 @@ const PROMOTER_BIND_TSV_HEADERS = [
   "P_Value",
   "Q_Value",
   "Occurrence",
+  "PWM",
 ];
 
 function parsePromoterBindInt(val) {
@@ -916,13 +917,31 @@ function sortPromoterBindEntries(binds) {
   });
 }
 
-function buildPromoterBindTsvRow(edgeMeta, bind) {
+function formatPwmTsvCell(rawPwm) {
+  if (rawPwm === null || rawPwm === undefined || rawPwm === "") return "";
+  if (typeof rawPwm === "string") {
+    return cleanExportTsvCell(rawPwm);
+  }
+  try {
+    return cleanExportTsvCell(JSON.stringify(rawPwm));
+  } catch (_) {
+    return "";
+  }
+}
+
+function buildPromoterBindTsvRow(edgeMeta, bind, pwmsByMotif = null) {
   const sLow = parsePromoterBindInt(bind && bind.start);
   const eLow = parsePromoterBindInt(bind && bind.stop);
   const startPos = sLow !== null ? sLow - 2000 : null;
   const stopPos = eLow !== null ? eLow - 2000 : null;
   const posStr = startPos !== null && stopPos !== null ? `[${startPos}, ${stopPos}]` : "";
   const occVal = parsePromoterBindInt(bind && bind.occurrence);
+  const rawPwm =
+    bind && bind.pwm !== undefined && bind.pwm !== null
+      ? bind.pwm
+      : pwmsByMotif && bind && bind.motif_id
+      ? pwmsByMotif[bind.motif_id]
+      : null;
 
   return [
     cleanExportTsvCell(edgeMeta.sourceOut),
@@ -940,6 +959,7 @@ function buildPromoterBindTsvRow(edgeMeta, bind) {
     cleanExportTsvCell(bind && bind.p_value),
     cleanExportTsvCell(bind && bind.q_value),
     occVal !== null ? String(occVal) : "",
+    formatPwmTsvCell(rawPwm),
   ].join("\t");
 }
 
@@ -1120,13 +1140,18 @@ window.exportRegulationBindsTSV = async function () {
     const batchSize = isHttpMode ? 250 : uniqueQueryPairs.length;
     const totalBatches = Math.max(1, Math.ceil(uniqueQueryPairs.length / batchSize));
     const allBindsByPair = Object.create(null);
+    const allPwmsByMotif = Object.create(null);
 
     for (let i = 0; i < uniqueQueryPairs.length; i += batchSize) {
       const batchPairs = uniqueQueryPairs.slice(i, i + batchSize);
       const data = await window.RICE2NET_API.getBindsBatch(batchPairs, activeSources);
       const bindsByPair = (data && data.bindsByPair) || {};
+      const pwmsByMotif = (data && data.pwmsByMotif) || {};
       Object.keys(bindsByPair).forEach((k) => {
         allBindsByPair[k] = bindsByPair[k];
+      });
+      Object.keys(pwmsByMotif).forEach((mId) => {
+        if (!(mId in allPwmsByMotif)) allPwmsByMotif[mId] = pwmsByMotif[mId];
       });
 
       if (loaderText && progressBar) {
@@ -1149,7 +1174,7 @@ window.exportRegulationBindsTSV = async function () {
       if (!Array.isArray(binds) || binds.length === 0) return;
       const sortedBinds = sortPromoterBindEntries(binds);
       sortedBinds.forEach((b) => {
-        rows.push(buildPromoterBindTsvRow(edgeMeta, b));
+        rows.push(buildPromoterBindTsvRow(edgeMeta, b, allPwmsByMotif));
         eventCount++;
       });
     });

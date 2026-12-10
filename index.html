@@ -4,7 +4,7 @@
         <meta charset="UTF-8" />
         <title>Rice2Net</title>
         <script src="vendor/d3.v7.min.js"></script>
-        <link rel="stylesheet" href="style.css?v=13" />
+        <link rel="stylesheet" href="style.css?v=15" />
         <script>
             function enterApp() {
                 const overlay = document.getElementById('homepage-overlay');
@@ -406,7 +406,7 @@
 
                         <div id="pbm-results-panel" style="display: none;">
                             <div id="pbm-status-summary" class="cd-status-summary"></div>
-                            <button id="pbm-export-btn" class="btn btn-export" data-tooltip="Export a TSV table of all TF–promoter binding events across every visible regulation edge." onclick="exportRegulationBindsTSV()" style="margin-bottom: 6px;">
+                            <button id="pbm-export-btn" class="btn btn-export" data-tooltip="Export a TSV table of all TF–promoter binding events (including PWMs) across every visible regulation edge." onclick="exportRegulationBindsTSV()" style="margin-bottom: 6px;">
                                 Export Binding Events (.tsv)
                             </button>
                             <button class="btn btn-clear" data-tooltip="Clear current regulatory edges and remove Regulation from the edge legend." onclick="clearPromoterMotifAnalysis()" style="margin-top: 0;">
@@ -615,7 +615,7 @@
 
         <script src="app/globals.js?v=11" defer></script>
         <script src="app/static_analyze.js?v=4" defer></script>
-        <script src="app/api.js?v=12" defer></script>
+        <script src="app/api.js?v=13" defer></script>
         <script src="app/core.js?v=15" defer></script>
         <script src="app/data.js?v=18" defer></script>
         <script src="app/sim.js?v=7" defer></script>
@@ -624,8 +624,8 @@
         <script src="app/controls.js?v=11" defer></script>
         <script src="app/legends.js?v=12" defer></script>
         <script src="app/graph.js?v=11" defer></script>
-        <script src="app/interactions.js?v=14" defer></script>
-        <script src="app/exporters.js?v=13" defer></script>
+        <script src="app/interactions.js?v=17" defer></script>
+        <script src="app/exporters.js?v=14" defer></script>
         <script src="app/analyze.js?v=8" defer></script>
         <script src="app/ui.js?v=11" defer></script>
     </body>
