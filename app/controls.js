@@ -14,6 +14,10 @@ function initZScoreControls() {
   if (targetInput && !document.getElementById("zscore-control-container")) {
     const container = document.createElement("div");
     container.id = "zscore-control-container";
+    container.setAttribute(
+      "data-tooltip",
+      "Minimum edge Z-score kept in the network and used when filtering or expanding."
+    );
     container.style.marginTop = "15px";
     container.style.paddingTop = "10px";
     container.style.borderTop = "1px solid #444";

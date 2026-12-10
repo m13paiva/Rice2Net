@@ -43,7 +43,9 @@ The **Analyze** panel runs on-the-fly network analyses strictly on the currently
   * **Interactive Cluster Management & ORA Report:** Toggle individual or all cluster highlights, recolor clusters live, or click any cluster name (or the header ORA icon) in the legend to open the **ORA Report** modal, where clusters can be renamed, merged into another cluster, or deleted. The ORA Report provides source filter chips, 3-level multi-parameter sorting (*Order by → Then → Then* and clickable headers), horizontal **Fold** bar plots (0-to-max axis on a light-green to dark-red color scale), clickable `X` (cluster overlap) and `Y` (background term) counts opening searchable gene list popups (with clickable Node Details inspection and `.tsv`/`.txt` downloads), and TSV export for ORA tables and cluster gene lists.
 * **Promoter-Binding Motifs:** Searches TF–promoter regulatory relationships across currently visible edges using selectable motif sources (**PlantTFDB**, **JASPAR Core**, **JASPAR Unvalidated**, and **CIS-BP**).
   * Running the search replaces any previous regulation results, displays the matched directional edges, and adds **Regulation** to the Edge Legend in the visible state.
-  * Toggling **Regulation** in the Edge Legend shows or hides the current results without re-querying the database, and clicking a regulatory edge displays motif binding events filtered to the selected sources.
+  * Toggling **Regulation** in the Edge Legend shows or hides the current results without re-querying the database.
+  * **Export Binding Events (.tsv):** Shown inside *Promoter-Binding Motifs* when regulatory edges are found. Batch-exports a `.tsv` table (`promoter_binding_events.tsv`) across every visible directed regulation edge containing all source-filtered TF–promoter binding events (`Source`, `Target`, `Weight`, `Z_Score`, `Sign`, `Motif_ID`, `Motif_Source`, `Matched_Sequence`, `Strand`, `Position`, `Position_Start`, `Position_Stop`, `P_Value`, `Q_Value`, and `Occurrence`, respecting the active **Locus ID Format**).
+  * **Edge Details & Single-Edge Download:** Clicking any regulatory edge in Select mode displays its TF–promoter binding events table filtered to the selected sources, together with a **Download (.tsv)** button to export that individual edge's binding events (`promoter_binding_<Source>_to_<Target>.tsv`).
 
 </details>
 
@@ -61,7 +63,7 @@ The **Layout** panel provides control over the rendering and the D3.js force sim
 
 The **Export** suite allows users to extract visualizations and tabular data.
 
-* **Locus ID Format:** A toggle that defines whether exported data files prioritize RAP-DB or MSU formatting for gene identifiers.
+* **Locus ID Format:** A toggle that defines whether exported data files (Edges, Genes, ORA gene lists, and Promoter-Binding Events) prioritize RAP-DB or MSU formatting for gene identifiers.
 * **Export Image (.png):** Generates a high-resolution snapshot of the canvas and active node/cluster legends. A "Show all edges" toggle forces the renderer to paint edges connected to transparent (hidden) nodes.
 * **Export Edges (.tsv):** Downloads visible topological links, including source/target mapping, edge weights, Z-scores (when present), directionality flags, interaction signs (`+`/`-`), and active cluster metadata (`#RICE2NET_*` header lines with cluster names, colors, and p-value threshold plus `Source_Cluster` / `Target_Cluster` columns).
 * **Export Layout (.json):** Saves spatial coordinates (`x`, `y`), node/edge metadata (including `weight`, `z_score`, and `sign`), and active cluster definitions (gene memberships, names, colors, and ORA threshold), allowing the user to import and restore the full visualization.
@@ -185,11 +187,11 @@ Rice2Net operates as a client-side application supported by a Node.js Express mi
 * **`legends.js`:** Generates HTML legend elements and visibility toggles for node types (including two-state Shown/Hidden Rogue Gene visibility), edge types (revealing Regulation after a Promoter-Binding Motifs search), and streamlined cluster controls (header ORA report shortcut and show/hide all toggle, per-cluster color picker, click-to-open report, and visibility toggle).
 * **`analyze.js`:** Controls the **Analyze** panel workflows (**Community Discovery** Infomap + ORA with global-network, rice-genome, or custom backgrounds, imported-cluster ORA re-analysis, interactive multi-sort ORA Report modal with horizontal Fold bars, cluster renaming/merging/deletion, clickable `X`/`Y` overlap gene popups with TSV/TXT exports, and **Promoter-Binding Motifs** source-filtered search).
 * **`static_analyze.js`:** Zero-backend client-side **Infomap** WebAssembly (`vendor/infomap.umd.js`) and exact Hypergeometric/BH-FDR ORA engine providing full Community Discovery, ORA re-analysis, cluster merging, and `X`/`Y` overlap gene popups in Static Web Demo mode.
-* **`ui.js`:** Iterates through visible entities to compute and update statistical counters.
+* **`ui.js`:** Iterates through visible entities to compute and update statistical counters, initializes Web Demo UI indicators, and manages floating hover descriptions (`data-tooltip`) across all interactive UI controls.
 * **`kegg.js`:** Formats external database queries and renders pathway map iframes.
 * **`controls.js`:** Manages user input parameters, dynamic debounced Z-Score threshold sliders (auto-hidden when absent), and visual theme toggles (preserving custom cluster colors).
-* **`exporters.js`:** Compiles exportable PNG images, Edges TSV, Layout JSON, and Genes TSV files including active cluster assignments, colors, names, and ORA p-value threshold.
-* **`interactions.js`:** Processes mouse events, manages coordinate mapping, displays tooltips (including edge signs), renders node/edge detail panels (including cluster ORA shortcuts and source-filtered motif tables), and triggers context menus.
+* **`exporters.js`:** Compiles exportable PNG images, Edges TSV, Layout JSON, Genes TSV (including active cluster assignments, colors, names, and ORA p-value threshold), and Promoter-Binding Events TSV tables (both bulk across all visible regulation edges and individual per-edge downloads).
+* **`interactions.js`:** Processes mouse events, manages coordinate mapping, displays tooltips (including edge signs), renders node/edge detail panels (including cluster ORA shortcuts, source-filtered motif tables, and per-edge promoter-binding TSV downloads), and triggers context menus.
 
 </details>
 
@@ -200,7 +202,7 @@ The application retrieves graph data and runs analyses using asynchronous HTTP r
 * **Network Initialization:** Upon application load, the client calls `GET /api/network/init` to stream node identifiers, spatial coordinates, degrees, and signed coexpression edges (`weight`, `z_score`, `sign`) in a compact gzip-compressed integer-indexed payload (`compact-v1`), alongside `GET /api/network/clusters` to load the 14 precomputed global clusters, colors, and `ENRICHED_IN` ORA results.
 * **Community Discovery & ORA:** Clicking **GO** in *Analyze → Community Discovery* sends visible nodes/edges and parameters to `POST /api/analyze/community-discovery` (running `@mapequation/infomap` + exact Hypergeometric/BH-FDR ORA against a cached Neo4j annotation index with GO DAG propagation). Re-importing files with saved clusters or merging clusters invokes `POST /api/analyze/ora` (ORA-only), and clicking `X` or `Y` overlap counts queries `POST /api/analyze/term-genes`.
 * **Metadata Hydration:** Selecting a node queries `GET /api/network/node/:id` (and gene TSV exports batch lookups via `POST /api/network/nodes/batch`).
-* **Promoter-Binding Motifs & Regulation:** Clicking **GO** in *Analyze → Promoter-Binding Motifs* batches visible edge pairs with selected sources (`PlantTFDB`, `JASPAR Core`, `JASPAR Unvalidated`, `CIS-BP`) to `POST /api/network/edges/regulates`, filtering against the four boolean source flags on `REGULATES` relationships. Inspecting a regulatory edge queries `GET /api/network/edges/binds` (or `POST /api/network/edges/binds`) filtered by the same selected sources.
+* **Promoter-Binding Motifs & Regulation:** Clicking **GO** in *Analyze → Promoter-Binding Motifs* batches visible edge pairs with selected sources (`PlantTFDB`, `JASPAR Core`, `JASPAR Unvalidated`, `CIS-BP`) to `POST /api/network/edges/regulates`, filtering against the four boolean source flags on `REGULATES` relationships. Inspecting a regulatory edge queries `GET /api/network/edges/binds` filtered by the same selected sources (with a direct single-edge TSV download), while **Export Binding Events (.tsv)** batches all visible directed regulation edges through `POST /api/network/edges/binds` to compile the complete binding-events table.
 
 </details>
 

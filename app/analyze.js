@@ -1238,20 +1238,22 @@
           </div>
           <div class="ora-genes-modal-subtitle">${escapeHtml(st.subtitle)}</div>
         </div>
-        <button type="button" class="ora-genes-modal-close" onclick="window.closeOraTermGenesPopup()" title="Close">&times;</button>
+        <button type="button" class="ora-genes-modal-close" onclick="window.closeOraTermGenesPopup()" data-tooltip="Close gene list popup." data-tooltip-hint="false">&times;</button>
       </div>
 
       <div class="ora-genes-modal-actions">
-        <button type="button" class="ora-small-btn" id="ora-genes-dl-tsv" ${
+        <button type="button" class="ora-small-btn" id="ora-genes-dl-tsv" data-tooltip="Download these genes with full database annotations as TSV." ${
           st.loading || st.items.length === 0 ? "disabled" : ""
         } onclick="window.downloadOraPopupGenesTSV()">Download Genes + Metadata (.tsv)</button>
-        <button type="button" class="ora-small-btn" id="ora-genes-dl-txt" ${
+        <button type="button" class="ora-small-btn" id="ora-genes-dl-txt" data-tooltip="Download these gene IDs as a plain text list (one per line)." ${
           st.loading || st.items.length === 0 ? "disabled" : ""
         } onclick="window.downloadOraPopupGenesTXT()">Download Gene List (.txt)</button>
         <input
           type="text"
           id="ora-genes-search-input"
           class="ora-genes-search"
+          data-tooltip="Filter listed genes by ID, symbol, or type."
+          data-tooltip-hint="false"
           placeholder="Filter ${st.items.length.toLocaleString()} genes..."
           value="${escapeHtml(st.filterText || "")}"
           oninput="window.filterOraTermGenesPopup(this.value)"
@@ -1623,7 +1625,7 @@
       .map((c) => {
         const isAct = c.id === selected.id;
         return `
-        <button type="button" class="ora-tab-btn ${isAct ? "active" : ""}" onclick="window.selectOraClusterTab('${escapeHtml(
+        <button type="button" class="ora-tab-btn ${isAct ? "active" : ""}" data-tooltip="Switch to ${escapeHtml(c.name)} (${c.count} genes) ORA results." data-tooltip-hint="false" onclick="window.selectOraClusterTab('${escapeHtml(
           c.id
         )}')">
           <span class="ora-tab-swatch" data-cluster-color-id="${escapeHtml(
@@ -1653,7 +1655,11 @@
         (s) => `
       <button type="button" class="ora-filter-chip ${
         activeOraSourceFilter === s ? "active" : ""
-      }" onclick="window.setOraSourceFilter('${escapeHtml(s)}')">
+      }" data-tooltip="${
+        s === "ALL"
+          ? "Show ORA terms from all annotation sources."
+          : `Filter ORA table to show only ${escapeHtml(s)} terms.`
+      }" data-tooltip-hint="false" onclick="window.setOraSourceFilter('${escapeHtml(s)}')">
         ${escapeHtml(s)} (${sourceCounts[s] || 0})
       </button>
     `
@@ -1692,13 +1698,14 @@
       return `
         <div class="ora-sort-level">
           <span class="ora-sort-label">${labelText}</span>
-          <select class="ora-sort-select" onchange="window.setOraSortKey(${levelIdx}, this.value)">
+          <select class="ora-sort-select" data-tooltip="Choose column for ${labelText.toLowerCase()} sorting of ORA terms." data-tooltip-hint="false" onchange="window.setOraSortKey(${levelIdx}, this.value)">
             ${optionsHtml}
           </select>
           <button
             type="button"
             class="ora-sort-dir-btn"
-            title="${dirTitle}"
+            data-tooltip="${dirTitle}"
+            data-tooltip-hint="false"
             ${disabledAttr}
             onclick="window.toggleOraSortDir(${levelIdx})"
           >${dirLabel}</button>
@@ -1711,7 +1718,7 @@
         ${buildSortControl(0, "Order by", false)}
         ${buildSortControl(1, "Then", true)}
         ${buildSortControl(2, "Then", true)}
-        <button type="button" class="ora-sort-reset-btn" title="Reset to default order (Adj. p ↑, Fold ↓, Overlap ↓)" onclick="window.resetOraSort()">Reset</button>
+        <button type="button" class="ora-sort-reset-btn" data-tooltip="Reset sorting to default (Adj. p ↑, Fold ↓, Overlap ↓)." data-tooltip-hint="false" onclick="window.resetOraSort()">Reset</button>
       </div>
     `;
 
@@ -1748,15 +1755,15 @@
               </details>
             </td>
             <td style="white-space:nowrap; font-family:monospace;">
-              <button type="button" class="ora-overlap-link" title="View ${t.overlap} overlapping genes in ${escapeHtml(selected.name)}" onclick="window.openOraTermGenesPopup('${escapeHtml(selected.id)}', ${origIdx}, 'overlap')">${t.overlap}</button>
+              <button type="button" class="ora-overlap-link" data-tooltip="View ${t.overlap} overlapping genes in ${escapeHtml(selected.name)}." data-tooltip-hint="false" onclick="window.openOraTermGenesPopup('${escapeHtml(selected.id)}', ${origIdx}, 'overlap')">${t.overlap}</button>
               <span style="opacity:0.6;">/</span>
-              <button type="button" class="ora-overlap-link" title="View ${t.termSize} background genes belonging to ${escapeHtml(t.termId)}" onclick="window.openOraTermGenesPopup('${escapeHtml(selected.id)}', ${origIdx}, 'term')">${t.termSize}</button>
+              <button type="button" class="ora-overlap-link" data-tooltip="View ${t.termSize} background genes belonging to ${escapeHtml(t.termId)}." data-tooltip-hint="false" onclick="window.openOraTermGenesPopup('${escapeHtml(selected.id)}', ${origIdx}, 'term')">${t.termSize}</button>
               <span style="opacity:0.6; font-size:0.76rem;">(n=${t.querySize}, N=${t.backgroundSize})</span>
             </td>
             <td style="white-space:nowrap; font-family:monospace;">${formatPValue(t.pValue)}</td>
             <td style="white-space:nowrap; font-family:monospace; font-weight:bold;">${formatPValue(t.pAdj)}</td>
             <td class="ora-fold-cell">
-              <div class="ora-fold-wrap" title="Fold: ${foldVal.toFixed(2)}× (scale: 0 to ${maxFold.toFixed(1)}×)">
+              <div class="ora-fold-wrap" data-tooltip="Fold enrichment: ${foldVal.toFixed(2)}× (scale: 0 to ${maxFold.toFixed(1)}×)." data-tooltip-hint="false">
                 <div class="ora-fold-track">
                   <div class="ora-fold-bar" style="width:${barWidthPct}%; background:${barColor};"></div>
                 </div>
@@ -1783,7 +1790,7 @@
       otherClusters.length > 0
         ? `
         <div class="ora-merge-group">
-          <select id="ora-merge-target-select" class="ora-sort-select ora-merge-select" title="Select cluster to merge into (keeps target name & color)">
+          <select id="ora-merge-target-select" class="ora-sort-select ora-merge-select" data-tooltip="Select a destination cluster to merge this cluster into (keeps destination name & color).">
             <option value="">Merge into...</option>
             ${otherClusters
               .map(
@@ -1792,7 +1799,7 @@
               )
               .join("")}
           </select>
-          <button type="button" id="ora-merge-btn" class="ora-small-btn ora-merge-btn" title="Merge this cluster into the selected cluster" onclick="window.mergeClusterIntoSelected('${escapeHtml(
+          <button type="button" id="ora-merge-btn" class="ora-small-btn ora-merge-btn" data-tooltip="Merge this cluster's genes into the selected cluster and re-run ORA." onclick="window.mergeClusterIntoSelected('${escapeHtml(
             selected.id
           )}')">Merge</button>
         </div>
@@ -1815,7 +1822,8 @@
           data-cluster-color-id="${escapeHtml(selected.id)}"
           style="width:28px; height:28px;"
           value="${escapeHtml(selected.color)}"
-          title="Change Cluster Color"
+          data-tooltip="Change this cluster's highlight color."
+          data-tooltip-hint="false"
           oninput="window.setClusterColor('${escapeHtml(selected.id)}', this.value, false)"
           onchange="window.setClusterColor('${escapeHtml(selected.id)}', this.value, true)"
         />
@@ -1823,19 +1831,20 @@
           type="text"
           class="ora-name-input"
           value="${escapeHtml(selected.name)}"
-          title="Rename Cluster"
+          data-tooltip="Edit to rename this cluster (press Enter to save)."
+          data-tooltip-hint="false"
           onchange="window.renameCluster('${escapeHtml(selected.id)}', this.value)"
           onkeydown="if(event.key==='Enter'){this.blur();}"
         />
         <span style="font-size:0.84rem; opacity:0.8; white-space:nowrap;">${selected.count} genes &middot; ${allTerms.length} ORA term${allTerms.length === 1 ? "" : "s"}</span>
-        <button type="button" class="ora-small-btn" onclick="window.exportClusterGenesTSV('${escapeHtml(
+        <button type="button" class="ora-small-btn" data-tooltip="Download this cluster's genes and metadata as TSV." onclick="window.exportClusterGenesTSV('${escapeHtml(
           selected.id
         )}')">Export Genes (.tsv)</button>
-        <button type="button" class="ora-small-btn" onclick="window.exportClusterOraTSV('${escapeHtml(
+        <button type="button" class="ora-small-btn" data-tooltip="Download ORA enrichment results for this cluster as TSV." onclick="window.exportClusterOraTSV('${escapeHtml(
           selected.id
         )}')">Export Cluster ORA (.tsv)</button>
-        <button type="button" class="ora-small-btn" onclick="window.exportClusterOraTSV()">Export All ORA (.tsv)</button>
-        <button type="button" class="ora-small-btn ora-danger" onclick="window.deleteCluster('${escapeHtml(
+        <button type="button" class="ora-small-btn" data-tooltip="Download ORA enrichment results for all active clusters as TSV." onclick="window.exportClusterOraTSV()">Export All ORA (.tsv)</button>
+        <button type="button" class="ora-small-btn ora-danger" data-tooltip="Remove this cluster from the active analysis." onclick="window.deleteCluster('${escapeHtml(
           selected.id
         )}')">Delete Cluster</button>
         ${mergeControlHtml}
@@ -1848,13 +1857,13 @@
         <table class="ora-table">
           <thead>
             <tr>
-              <th class="ora-th-sortable" title="Click to order by Source (Shift+click for secondary)" onclick="window.clickOraHeaderSort('source', event)">Source${headerSortBadge("source")}</th>
-              <th class="ora-th-sortable" title="Click to order by Term ID (Shift+click for secondary)" onclick="window.clickOraHeaderSort('termId', event)">Term ID${headerSortBadge("termId")}</th>
-              <th class="ora-th-sortable" title="Click to order by Description (Shift+click for secondary)" onclick="window.clickOraHeaderSort('name', event)">Description${headerSortBadge("name")}</th>
-              <th class="ora-th-sortable" title="Click to order by Overlap k (Shift+click for secondary)" onclick="window.clickOraHeaderSort('overlap', event)">Overlap (k/M)${headerSortBadge("overlap")}</th>
-              <th class="ora-th-sortable" title="Click to order by p-value (Shift+click for secondary)" onclick="window.clickOraHeaderSort('pValue', event)">p-value${headerSortBadge("pValue")}</th>
-              <th class="ora-th-sortable" title="Click to order by Adj. p (Shift+click for secondary)" onclick="window.clickOraHeaderSort('pAdj', event)">Adj. p (FDR)${headerSortBadge("pAdj")}</th>
-              <th class="ora-fold-header ora-th-sortable" title="Click to order by Fold (Shift+click for secondary)" onclick="window.clickOraHeaderSort('foldEnrichment', event)">
+              <th class="ora-th-sortable" data-tooltip="Click to sort by Source (Shift+click for secondary sort)." data-tooltip-hint="false" onclick="window.clickOraHeaderSort('source', event)">Source${headerSortBadge("source")}</th>
+              <th class="ora-th-sortable" data-tooltip="Click to sort by Term ID (Shift+click for secondary sort)." data-tooltip-hint="false" onclick="window.clickOraHeaderSort('termId', event)">Term ID${headerSortBadge("termId")}</th>
+              <th class="ora-th-sortable" data-tooltip="Click to sort by Description (Shift+click for secondary sort)." data-tooltip-hint="false" onclick="window.clickOraHeaderSort('name', event)">Description${headerSortBadge("name")}</th>
+              <th class="ora-th-sortable" data-tooltip="Click to sort by Overlap k (Shift+click for secondary sort)." data-tooltip-hint="false" onclick="window.clickOraHeaderSort('overlap', event)">Overlap (k/M)${headerSortBadge("overlap")}</th>
+              <th class="ora-th-sortable" data-tooltip="Click to sort by raw p-value (Shift+click for secondary sort)." data-tooltip-hint="false" onclick="window.clickOraHeaderSort('pValue', event)">p-value${headerSortBadge("pValue")}</th>
+              <th class="ora-th-sortable" data-tooltip="Click to sort by BH-adjusted p-value (Shift+click for secondary sort)." data-tooltip-hint="false" onclick="window.clickOraHeaderSort('pAdj', event)">Adj. p (FDR)${headerSortBadge("pAdj")}</th>
+              <th class="ora-fold-header ora-th-sortable" data-tooltip="Click to sort by Fold enrichment (Shift+click for secondary sort)." data-tooltip-hint="false" onclick="window.clickOraHeaderSort('foldEnrichment', event)">
                 <div>Fold${headerSortBadge("foldEnrichment")}</div>
                 <div class="ora-fold-axis-labels"><span>0</span><span>${maxFold.toFixed(1)}&times;</span></div>
               </th>
@@ -1977,6 +1986,8 @@
     if (variant === "error") summaryEl.classList.add("cd-status-error");
     summaryEl.innerHTML = html;
 
+    const exportBtn = document.getElementById("pbm-export-btn");
+    if (exportBtn) exportBtn.style.display = showClear ? "block" : "none";
     const clearBtn = panel.querySelector(".btn-clear");
     if (clearBtn) clearBtn.style.display = showClear ? "block" : "none";
   }

@@ -300,11 +300,14 @@ function applyDynamicDetailBoxStyles() {
   }
 }
 
+let edgeDetailsRequestSeq = 0;
+
 /**
  * Displays details for a selected edge link, fetching TF-promoter binding events when regulation mode is active.
  * @param {Object} edge - Selected edge link object.
  */
 window.showEdgeDetails = async function (edge) {
+  const reqSeq = ++edgeDetailsRequestSeq;
   SELECTED_NODE = null;
   const detailBox = document.getElementById("detail-box");
   const detailContent = document.getElementById("detail-content");
@@ -389,6 +392,7 @@ window.showEdgeDetails = async function (edge) {
           ? window.REGULATION_STATE.sources
           : null;
       const data = await window.RICE2NET_API.getBinds(lookupSource, lookupTarget, activeSources);
+      if (reqSeq !== edgeDetailsRequestSeq) return;
       const binds = (data && data.binds) || [];
 
       if (binds && binds.length > 0) {
@@ -433,8 +437,9 @@ window.showEdgeDetails = async function (edge) {
         });
 
         let tableHtml = `
-          <div class="detail-row" style="border-top: 1px solid #444; padding-top: 10px;">
-            <div class="detail-label" style="width:100%; text-align:center; margin-bottom:5px; color:#bbb;">TF-Promoter Binding Events</div>
+          <div class="detail-row" style="border-top: 1px solid #444; padding-top: 10px; justify-content: space-between; align-items: center; gap: 10px;">
+            <div class="detail-label" style="width:auto; margin:0; color:#bbb;">TF-Promoter Binding Events (${binds.length})</div>
+            <button type="button" id="edge-binds-export-btn" class="ora-small-btn" data-tooltip="Download the TF–promoter binding events table for this edge as TSV.">Download (.tsv)</button>
           </div>
           <div style="max-height:250px; overflow-y:auto; border:1px solid #333; border-radius:4px; background:rgba(0,0,0,0.2);">
             <table style="width:100%; border-collapse:collapse; font-size:0.8rem; color:#eee; text-align:left;">
@@ -502,10 +507,31 @@ window.showEdgeDetails = async function (edge) {
 
         tableHtml += `</tbody></table></div>`;
         bindsContainer.innerHTML = tableHtml;
+
+        const edgeExportBtn = document.getElementById("edge-binds-export-btn");
+        if (edgeExportBtn) {
+          edgeExportBtn.addEventListener("click", () => {
+            if (typeof window.exportEdgeBindsTSV === "function") {
+              window.exportEdgeBindsTSV(
+                {
+                  sourceNode: sourceObj,
+                  targetNode: targetObj,
+                  sourceId: reqSource,
+                  targetId: reqTarget,
+                  weight,
+                  z_score: hasZScore ? edge.z_score : "",
+                  sign: edge.sign || "",
+                },
+                binds
+              );
+            }
+          });
+        }
       } else {
         bindsContainer.innerHTML = `<div style="text-align:center; padding:10px; color:#888;">No detailed binding events found.</div>`;
       }
     } catch (err) {
+      if (reqSeq !== edgeDetailsRequestSeq) return;
       console.error(err);
       bindsContainer.innerHTML = `<div style="text-align:center; padding:10px; color:#d9534f;">Failed to load binding data.</div>`;
     }
@@ -596,7 +622,7 @@ async function showNodeDetails(node) {
           .replace(/"/g, "&quot;");
         const oraLink =
           Array.isArray(cMeta.terms) && cMeta.terms.length > 0 && typeof window.openClusterOraModal === "function"
-            ? ` <button type="button" class="ora-small-btn" style="margin-left:8px; padding:2px 8px; font-size:0.75rem;" onclick="window.openClusterOraModal('${cMeta.id}')">ORA (${cMeta.terms.length})</button>`
+            ? ` <button type="button" class="ora-small-btn" style="margin-left:8px; padding:2px 8px; font-size:0.75rem;" data-tooltip="Open the ORA enrichment report for this gene's cluster." onclick="window.openClusterOraModal('${cMeta.id}')">ORA (${cMeta.terms.length})</button>`
             : "";
         html += `<div class="detail-row"><div class="detail-label">Cluster</div><div class="detail-value" style="display:flex; align-items:center;"><span style="display:inline-block; width:12px; height:12px; border-radius:2px; background:${cMeta.color}; margin-right:8px; flex-shrink:0;"></span>${safeClusterName}${oraLink}</div></div>`;
       }

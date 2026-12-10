@@ -4,7 +4,7 @@
         <meta charset="UTF-8" />
         <title>Rice2Net</title>
         <script src="vendor/d3.v7.min.js"></script>
-        <link rel="stylesheet" href="style.css?v=12" />
+        <link rel="stylesheet" href="style.css?v=13" />
         <script>
             function enterApp() {
                 const overlay = document.getElementById('homepage-overlay');
@@ -86,7 +86,7 @@
                 <button
                     id="tool-pan"
                     class="tool-btn active"
-                    title="Pan Mode"
+                    data-tooltip="Pan Mode: drag to move the canvas and scroll to zoom."
                     onclick="setMode('pan')"
                 >
                     <svg viewBox="0 0 24 24">
@@ -99,7 +99,7 @@
                 <button
                     id="tool-select"
                     class="tool-btn"
-                    title="Select Mode"
+                    data-tooltip="Select Mode: click nodes or edges for details, or right-click a node to manipulate it."
                     onclick="setMode('select')"
                 >
                     <svg viewBox="0 0 24 24">
@@ -113,7 +113,7 @@
                 <button
                     id="tool-fit"
                     class="tool-btn"
-                    title="Auto-Fit View"
+                    data-tooltip="Auto-Fit View: center and zoom the canvas to fit all visible nodes."
                     onclick="autoFit()"
                 >
                     <svg viewBox="0 0 24 24">
@@ -127,7 +127,7 @@
             <div id="detail-overlay" onclick="closeDetails()"></div>
 
             <div id="detail-box">
-                <button id="detail-close" onclick="closeDetails()">
+                <button id="detail-close" data-tooltip="Close this details panel." data-tooltip-hint="false" onclick="closeDetails()">
                     ✕ Close
                 </button>
                 <div id="detail-header">
@@ -186,9 +186,9 @@
         <div id="tooltip"></div>
 
         <div id="context-menu" style="display:none; position:absolute; z-index:10001; background:rgba(20,20,20,0.95); border:1px solid #444; border-radius:4px; padding:4px; box-shadow:0 4px 6px rgba(0,0,0,0.5); min-width: 120px;">
-            <div id="cm-expand" class="cm-item" style="padding:8px 12px; cursor:pointer; color:#eee; font-size:0.9rem; border-bottom:1px solid #333;" onclick="handleContextMenuClick('expand')">Expand</div>
-            <div id="cm-contract" class="cm-item" style="padding:8px 12px; cursor:pointer; color:#eee; font-size:0.9rem; border-bottom:1px solid #333;" onclick="handleContextMenuClick('contract')">Contract</div>
-            <div id="cm-pop" class="cm-item" style="padding:8px 12px; cursor:pointer; color:#eee; font-size:0.9rem;" onclick="handleContextMenuClick('pop')">Pop</div>
+            <div id="cm-expand" class="cm-item" data-tooltip="Add direct database neighbors of this node to the canvas." style="padding:8px 12px; cursor:pointer; color:#eee; font-size:0.9rem; border-bottom:1px solid #333;" onclick="handleContextMenuClick('expand')">Expand</div>
+            <div id="cm-contract" class="cm-item" data-tooltip="Remove degree-1 leaf neighbors attached to this node." style="padding:8px 12px; cursor:pointer; color:#eee; font-size:0.9rem; border-bottom:1px solid #333;" onclick="handleContextMenuClick('contract')">Contract</div>
+            <div id="cm-pop" class="cm-item" data-tooltip="Remove this node and its connected edges from the current view." style="padding:8px 12px; cursor:pointer; color:#eee; font-size:0.9rem;" onclick="handleContextMenuClick('pop')">Pop</div>
         </div>
         <style>
             .cm-item:hover { background-color: #4db8ff !important; color: #000 !important; }
@@ -208,9 +208,11 @@
                 </h3>
 
                 <details open>
-                    <summary>Target Explorer</summary>
+                    <summary data-tooltip="Isolate and filter subnetworks around specific target genes.">Target Explorer</summary>
                     <div style="margin-bottom: 15px">
                         <label
+                            for="target-input"
+                            data-tooltip="Enter target gene IDs or symbols (RAP, MSU, identifier, or symbol), one per line."
                             style="
                                 font-size: 0.85rem;
                                 font-weight: 600;
@@ -222,17 +224,19 @@
                         >
                         <textarea
                             id="target-input"
+                            data-tooltip="Enter target gene IDs or symbols (RAP, MSU, identifier, or symbol), one per line."
                             placeholder="GeneA&#10;GeneB&#10;GeneC"
                         ></textarea>
                         <input
                             type="file"
                             id="target-file"
+                            data-tooltip="Upload a .txt file of target gene IDs or symbols (one per line)."
                             accept=".txt"
                             onchange="loadTargetFile(this)"
                         />
                     </div>
 
-                    <div class="control-group">
+                    <div class="control-group" data-tooltip="Number of edge hops from target genes to include when filtering.">
                         <label>Search Depth</label>
                         <input
                             type="number"
@@ -243,7 +247,7 @@
                         />
                     </div>
 
-                    <div class="checkbox-row">
+                    <div class="checkbox-row" data-tooltip="Include edges between retrieved neighbors (and to existing canvas nodes when expanding).">
                         <label for="target-cross-edges" style="cursor: pointer"
                             >Connect Neighbors</label
                         >
@@ -257,7 +261,7 @@
                         </label>
                     </div>
 
-                    <div class="checkbox-row">
+                    <div class="checkbox-row" data-tooltip="Remove degree-1 leaf nodes from the filtered subnetwork.">
                         <label for="target-prune" style="cursor: pointer"
                             >Prune Dead Ends (Leaves)</label
                         >
@@ -268,20 +272,20 @@
                     </div>
 
                     <div style="display: flex; flex-direction: column; gap: 8px">
-                        <button class="btn btn-action" onclick="runFilter()">
+                        <button class="btn btn-action" data-tooltip="Extract the subnetwork around your target genes using the settings above." onclick="runFilter()">
                             Filter Subnetwork
                         </button>
-                        <button class="btn btn-clear" onclick="clearTargets()">
+                        <button class="btn btn-clear" data-tooltip="Clear target genes and restore the full network at the default Z-score threshold." onclick="clearTargets()">
                             Clear Targets
                         </button>
                     </div>
                 </details>
 
                 <details id="analyze-section">
-                    <summary>Analyze</summary>
+                    <summary data-tooltip="Run community discovery, enrichment (ORA), and promoter-binding analyses on visible nodes and edges.">Analyze</summary>
                     <details id="community-discovery-section">
-                        <summary>Community Discovery</summary>
-                        <div class="control-group">
+                        <summary data-tooltip="Cluster the visible graph with Infomap and test clusters for functional enrichment (ORA).">Community Discovery</summary>
+                        <div class="control-group" data-tooltip="Infomap resolution parameter: lower values yield smaller clusters, higher values yield larger ones.">
                             <label for="cd-markov-time">Markov Time</label>
                             <input
                                 type="number"
@@ -294,7 +298,7 @@
                         </div>
 
                         <div class="cd-subpanel">
-                            <div class="control-group" style="margin-bottom: 10px;">
+                            <div class="control-group" style="margin-bottom: 10px;" data-tooltip="Reference gene universe used for Over-Representation Analysis (ORA).">
                                 <label for="cd-bg-mode">Background Gene Set</label>
                                 <select id="cd-bg-mode" class="cd-select" onchange="onBackgroundModeChange(this.value)">
                                     <option value="global" selected>All genes in global network</option>
@@ -306,6 +310,7 @@
                             <div id="cd-bg-custom-wrap" style="display: none; margin-bottom: 10px;">
                                 <label
                                     for="cd-bg-input"
+                                    data-tooltip="Enter custom background gene IDs or symbols (one per line) for ORA."
                                     style="
                                         font-size: 0.8rem;
                                         font-weight: 600;
@@ -317,24 +322,26 @@
                                 >
                                 <textarea
                                     id="cd-bg-input"
+                                    data-tooltip="Enter custom background gene IDs or symbols (one per line) for ORA."
                                     placeholder="GeneA&#10;GeneB&#10;GeneC"
                                 ></textarea>
                                 <input
                                     type="file"
                                     id="cd-bg-file"
+                                    data-tooltip="Upload a .txt, .tsv, or .csv file containing custom background genes."
                                     accept=".txt,.tsv,.csv"
                                     onchange="loadBackgroundFile(this)"
                                 />
                             </div>
 
                             <div class="cd-scope-group">
-                                <span class="cd-scope-label">Background Gene Scope</span>
+                                <span class="cd-scope-label" data-tooltip="Choose whether the ORA background counts only annotated genes or all genes in the universe.">Background Gene Scope</span>
                                 <div class="cd-radio-row">
-                                    <label class="cd-radio-option">
+                                    <label class="cd-radio-option" data-tooltip="Restrict the ORA background universe to genes with at least one annotation.">
                                         <input type="radio" name="cd-gene-scope" id="cd-scope-annotated" value="annotated" checked />
                                         <span>Only annotated</span>
                                     </label>
-                                    <label class="cd-radio-option">
+                                    <label class="cd-radio-option" data-tooltip="Include all genes in the selected background set, even unannotated ones.">
                                         <input type="radio" name="cd-gene-scope" id="cd-scope-all" value="all" />
                                         <span>All genes</span>
                                     </label>
@@ -342,7 +349,7 @@
                             </div>
                         </div>
 
-                        <div class="control-group">
+                        <div class="control-group" data-tooltip="Benjamini–Hochberg FDR cutoff for significant ORA terms (only enriched clusters are kept).">
                             <label for="cd-pval-threshold">Adjusted p-value Threshold</label>
                             <input
                                 type="number"
@@ -354,52 +361,55 @@
                             />
                         </div>
 
-                        <button id="cd-run-btn" class="btn btn-action" onclick="runCommunityDiscoveryUI()">
+                        <button id="cd-run-btn" class="btn btn-action" data-tooltip="Run Infomap clustering and ORA on the currently visible graph." onclick="runCommunityDiscoveryUI()">
                             GO
                         </button>
 
                         <div id="cd-results-panel" style="display: none;">
                             <div id="cd-status-summary" class="cd-status-summary"></div>
-                            <button class="btn btn-export" onclick="openClusterOraModal()" style="margin-bottom: 6px;">
+                            <button class="btn btn-export" data-tooltip="Open the interactive ORA Report to inspect, rename, merge, delete, or export clusters." onclick="openClusterOraModal()" style="margin-bottom: 6px;">
                                 View ORA Results
                             </button>
-                            <button class="btn btn-clear" onclick="clearDiscoveredClusters()" style="margin-top: 0;">
+                            <button class="btn btn-clear" data-tooltip="Remove all discovered clusters from the current view." onclick="clearDiscoveredClusters()" style="margin-top: 0;">
                                 Clear Clusters
                             </button>
                         </div>
                     </details>
 
                     <details id="motif-analysis-section">
-                        <summary>Promoter-Binding Motifs</summary>
+                        <summary data-tooltip="Find directed TF–promoter binding relationships across currently visible edges.">Promoter-Binding Motifs</summary>
                         <div class="cd-subpanel">
-                            <span class="cd-scope-label" style="display: block; margin-bottom: 8px;">Motif Sources</span>
+                            <span class="cd-scope-label" data-tooltip="Select which motif databases to include when searching TF–promoter binding sites." style="display: block; margin-bottom: 8px;">Motif Sources</span>
                             <div class="pbm-source-list">
-                                <label class="pbm-source-option">
+                                <label class="pbm-source-option" data-tooltip="Include TF–promoter binding motifs sourced from PlantTFDB.">
                                     <input type="checkbox" class="pbm-source-check" value="PlantTFDB" checked />
                                     <span>PlantTFDB</span>
                                 </label>
-                                <label class="pbm-source-option">
+                                <label class="pbm-source-option" data-tooltip="Include curated TF–promoter binding motifs sourced from JASPAR Core.">
                                     <input type="checkbox" class="pbm-source-check" value="JASPAR Core" checked />
                                     <span>JASPAR Core</span>
                                 </label>
-                                <label class="pbm-source-option">
+                                <label class="pbm-source-option" data-tooltip="Include unvalidated TF–promoter binding motifs sourced from JASPAR.">
                                     <input type="checkbox" class="pbm-source-check" value="JASPAR Unvalidated" checked />
                                     <span>JASPAR Unvalidated</span>
                                 </label>
-                                <label class="pbm-source-option">
+                                <label class="pbm-source-option" data-tooltip="Include TF–promoter binding motifs sourced from CIS-BP.">
                                     <input type="checkbox" class="pbm-source-check" value="CIS-BP" checked />
                                     <span>CIS-BP</span>
                                 </label>
                             </div>
                         </div>
 
-                        <button id="pbm-run-btn" class="btn btn-action" onclick="runPromoterMotifAnalysisUI()">
+                        <button id="pbm-run-btn" class="btn btn-action" data-tooltip="Search visible edges for TF–promoter binding motifs from the selected sources." onclick="runPromoterMotifAnalysisUI()">
                             GO
                         </button>
 
                         <div id="pbm-results-panel" style="display: none;">
                             <div id="pbm-status-summary" class="cd-status-summary"></div>
-                            <button class="btn btn-clear" onclick="clearPromoterMotifAnalysis()" style="margin-top: 0;">
+                            <button id="pbm-export-btn" class="btn btn-export" data-tooltip="Export a TSV table of all TF–promoter binding events across every visible regulation edge." onclick="exportRegulationBindsTSV()" style="margin-bottom: 6px;">
+                                Export Binding Events (.tsv)
+                            </button>
+                            <button class="btn btn-clear" data-tooltip="Clear current regulatory edges and remove Regulation from the edge legend." onclick="clearPromoterMotifAnalysis()" style="margin-top: 0;">
                                 Clear Regulation Edges
                             </button>
                         </div>
@@ -407,10 +417,10 @@
                 </details>
 
                 <details>
-                    <summary>Layout</summary>
+                    <summary data-tooltip="Adjust visual styling and force-directed layout physics.">Layout</summary>
                     <details>
-                        <summary>Visual Settings</summary>
-                        <div class="theme-toggle-row">
+                        <summary data-tooltip="Customize theme, node sizes, and edge appearance.">Visual Settings</summary>
+                        <div class="theme-toggle-row" data-tooltip="Switch the canvas and floating panels between Dark Mode and Light Mode.">
                             <label
                                 class="theme-label"
                                 style="
@@ -432,7 +442,7 @@
                                 ></span
                             ></label>
                         </div>
-                        <div class="control-group">
+                        <div class="control-group" data-tooltip="Set the base display radius of all nodes.">
                             <label>Node Base Size</label
                             ><input
                                 type="range"
@@ -442,7 +452,7 @@
                                 step="0.5"
                             />
                         </div>
-                        <div class="control-group">
+                        <div class="control-group" data-tooltip="Scale node size proportionally to its number of connected edges (degree).">
                             <label>Node Scale (Degree)</label
                             ><input
                                 type="range"
@@ -452,7 +462,7 @@
                                 step="0.1"
                             />
                         </div>
-                        <div class="control-group">
+                        <div class="control-group" data-tooltip="Adjust the rendered line thickness of network edges.">
                             <label>Edge Width</label
                             ><input
                                 type="range"
@@ -462,7 +472,7 @@
                                 step="0.1"
                             />
                         </div>
-                        <div class="control-group">
+                        <div class="control-group" data-tooltip="Adjust the transparency of network edges.">
                             <label>Edge Opacity</label
                             ><input
                                 type="range"
@@ -474,8 +484,8 @@
                         </div>
                     </details>
                     <details>
-                        <summary>Physics Settings</summary>
-                        <div class="control-group">
+                        <summary data-tooltip="Tune force-simulation parameters before recalculating the layout.">Physics Settings</summary>
+                        <div class="control-group" data-tooltip="Target spring distance between connected nodes during layout calculation.">
                             <label>Link Length</label
                             ><input
                                 type="range"
@@ -485,7 +495,7 @@
                                 step="1"
                             />
                         </div>
-                        <div class="control-group">
+                        <div class="control-group" data-tooltip="Repulsive charge force pushing nodes apart to reduce crowding.">
                             <label>Repulsion (Force)</label
                             ><input
                                 type="range"
@@ -495,7 +505,7 @@
                                 step="10"
                             />
                         </div>
-                        <div class="control-group">
+                        <div class="control-group" data-tooltip="Minimum spacing multiplier that prevents nodes from overlapping.">
                             <label>Collision Radius</label
                             ><input
                                 type="range"
@@ -505,7 +515,7 @@
                                 step="0.1"
                             />
                         </div>
-                        <div class="control-group">
+                        <div class="control-group" data-tooltip="Radial gravity pulling disconnected components closer to the canvas center.">
                             <label>Compression</label
                             ><input
                                 type="range"
@@ -520,6 +530,7 @@
                         <button
                             id="btn-recalc"
                             class="btn btn-recalc"
+                            data-tooltip="Re-run the force-directed physics layout using the current Physics Settings."
                             onclick="recalculateStatic()"
                         >
                             Recalculate Layout
@@ -528,7 +539,7 @@
                 </details>
 
                 <details>
-                    <summary>Export</summary>
+                    <summary data-tooltip="Download high-resolution images, network files, and gene metadata tables.">Export</summary>
                     <div
                         style="
                             margin-top: 10px;
@@ -537,7 +548,7 @@
                             gap: 8px;
                         "
                     >
-                        <div class="checkbox-row" style="margin-bottom: 5px;">
+                        <div class="checkbox-row" style="margin-bottom: 5px;" data-tooltip="Choose whether exported tables and layouts use RAP-DB IDs (off) or MSU IDs (on).">
                             <label for="export-id-mode" style="cursor: pointer">Locus ID format (<span id="export-id-mode-label">RAP IDs</span>)</label>
                             <label class="switch">
                                 <input type="checkbox" id="export-id-mode" />
@@ -546,8 +557,8 @@
                         </div>
 
                         <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 5px;">
-                            <button class="btn btn-export" onclick="exportPNG()" style="flex: 1; margin: 0;">Export Image (.png)</button>
-                            <div class="checkbox-row" style="margin: 0; min-width: max-content;">
+                            <button class="btn btn-export" data-tooltip="Render and download a high-resolution PNG snapshot of the canvas and active legends." onclick="exportPNG()" style="flex: 1; margin: 0;">Export Image (.png)</button>
+                            <div class="checkbox-row" style="margin: 0; min-width: max-content;" data-tooltip="Include edges connected to hidden/transparent nodes in the exported PNG.">
                                 <label for="export-force-edges" style="cursor: pointer; font-size: 0.8rem; padding-right: 5px;">Show all edges</label>
                                 <label class="switch">
                                     <input type="checkbox" id="export-force-edges" />
@@ -556,41 +567,41 @@
                             </div>
                         </div>
 
-                        <button class="btn btn-export" onclick="exportTSV()">
+                        <button class="btn btn-export" data-tooltip="Download visible edges with weights, Z-scores, directionality, signs, and active cluster info." onclick="exportTSV()">
                             Export Edges (.tsv)
                         </button>
-                        <button class="btn btn-export" onclick="exportJSON()">
+                        <button class="btn btn-export" data-tooltip="Save visible nodes, positions, edges, and clusters as a restorable JSON layout." onclick="exportJSON()">
                             Export Layout (.json)
                         </button>
-                        <button class="btn btn-export" onclick="exportGenesTSV()">
+                        <button class="btn btn-export" data-tooltip="Download visible genes with full database annotations (TF families, GO, KEGG, MapMan, UniProt)." onclick="exportGenesTSV()">
                             Export Genes (.tsv)
                         </button>
                     </div>
                 </details>
 
                 <details>
-                    <summary>Import</summary>
+                    <summary data-tooltip="Load a saved layout JSON or custom edge table from your computer.">Import</summary>
                     <div style="margin-top: 10px; display: flex; flex-direction: column; gap: 10px;">
                         <div>
                             <label style="font-size: 0.8rem; color: #bbb">Load JSON (Saved Layout)</label>
                             <div style="display: flex; gap: 8px; margin-top: 5px;">
-                                <button class="btn btn-export" onclick="document.getElementById('import-json-file').click()" style="flex: 1; margin: 0;">Import Layout JSON</button>
+                                <button class="btn btn-export" data-tooltip="Restore a previously exported Rice2Net layout JSON without recalculating node positions." onclick="document.getElementById('import-json-file').click()" style="flex: 1; margin: 0;">Import Layout JSON</button>
                                 <input type="file" id="import-json-file" accept=".json" onchange="importJSON(this)" style="display: none;" />
                             </div>
                             <div id="import-json-info" style="display: none; align-items: center; justify-content: space-between; margin-top: 8px; font-size: 0.85rem; color: #eee; background: rgba(0,0,0,0.2); padding: 6px 10px; border-radius: 4px; border: 1px solid #444;">
                                 <span id="import-json-name" style="font-family: monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"></span>
-                                <span onclick="revertToEmbeddedNetwork()" style="cursor: pointer; color: #d9534f; font-weight: bold; font-size: 1rem; padding-left: 10px;" title="Revert to DB Network">✕</span>
+                                <span onclick="revertToEmbeddedNetwork()" style="cursor: pointer; color: #d9534f; font-weight: bold; font-size: 1rem; padding-left: 10px;" data-tooltip="Clear imported file and revert to the database reference network.">✕</span>
                             </div>
                         </div>
                         <div style="border-top: 1px solid #444; padding-top: 10px">
                             <label style="font-size: 0.8rem; color: #bbb">Load Edges (Recalculate)</label>
                             <div style="display: flex; gap: 8px; margin-top: 5px;">
-                                <button class="btn btn-export" onclick="document.getElementById('import-edges-file').click()" style="flex: 1; margin: 0;">Import Edges TSV</button>
+                                <button class="btn btn-export" data-tooltip="Load a custom .tsv, .csv, or .txt edge list, fetch annotations, and calculate a new layout." onclick="document.getElementById('import-edges-file').click()" style="flex: 1; margin: 0;">Import Edges TSV</button>
                                 <input type="file" id="import-edges-file" accept=".txt,.tsv,.csv" onchange="importEdges(this)" style="display: none;" />
                             </div>
                             <div id="import-edges-info" style="display: none; align-items: center; justify-content: space-between; margin-top: 8px; font-size: 0.85rem; color: #eee; background: rgba(0,0,0,0.2); padding: 6px 10px; border-radius: 4px; border: 1px solid #444;">
                                 <span id="import-edges-name" style="font-family: monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"></span>
-                                <span onclick="revertToEmbeddedNetwork()" style="cursor: pointer; color: #d9534f; font-weight: bold; font-size: 1rem; padding-left: 10px;" title="Revert to DB Network">✕</span>
+                                <span onclick="revertToEmbeddedNetwork()" style="cursor: pointer; color: #d9534f; font-weight: bold; font-size: 1rem; padding-left: 10px;" data-tooltip="Clear imported file and revert to the database reference network.">✕</span>
                             </div>
                         </div>
                     </div>
@@ -598,7 +609,7 @@
             </div>
 
             <div style="margin-top: auto; border-top: 1px solid #444; padding-top: 15px; text-align: center;">
-                <button class="btn" style="width: 100%; background: #333; color: #ccc;" onclick="showHomepage()">About Rice2Net</button>
+                <button class="btn" style="width: 100%; background: #333; color: #ccc;" data-tooltip="Open the Rice2Net homepage for complete usage documentation, data sources, and methodology." data-tooltip-hint="false" onclick="showHomepage()">About Rice2Net</button>
             </div>
         </div>
 
@@ -609,13 +620,13 @@
         <script src="app/data.js?v=18" defer></script>
         <script src="app/sim.js?v=7" defer></script>
         <script src="app/filter.js?v=10" defer></script>
-        <script src="app/kegg.js?v=4" defer></script>
-        <script src="app/controls.js?v=10" defer></script>
-        <script src="app/legends.js?v=11" defer></script>
+        <script src="app/kegg.js?v=5" defer></script>
+        <script src="app/controls.js?v=11" defer></script>
+        <script src="app/legends.js?v=12" defer></script>
         <script src="app/graph.js?v=11" defer></script>
-        <script src="app/interactions.js?v=12" defer></script>
-        <script src="app/exporters.js?v=12" defer></script>
-        <script src="app/analyze.js?v=6" defer></script>
-        <script src="app/ui.js?v=10" defer></script>
+        <script src="app/interactions.js?v=14" defer></script>
+        <script src="app/exporters.js?v=13" defer></script>
+        <script src="app/analyze.js?v=8" defer></script>
+        <script src="app/ui.js?v=11" defer></script>
     </body>
 </html>

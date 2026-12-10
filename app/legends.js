@@ -115,7 +115,7 @@ window.renderTargetLegend = function () {
           <div style="width:10px; height:10px; border-radius:50%; background:${displayColor};"></div>
         </div>
         <span style="padding-left: 8px;">Target Gene</span>
-        <div onclick="event.stopPropagation(); window.toggleType('Target')" style="cursor:pointer; display:flex; align-items:center; justify-content:center; color:#bbb; pointer-events:auto;" title="Toggle Visibility">
+        <div onclick="event.stopPropagation(); window.toggleType('Target')" style="cursor:pointer; display:flex; align-items:center; justify-content:center; color:#bbb; pointer-events:auto;" data-tooltip="Toggle highlight and visibility for Target Genes.">
           ${getIcon(st)}
         </div>
       </div>
@@ -181,13 +181,19 @@ window.renderTypeLegend = function () {
       if (st === true) st = 2;
       if (st === false) st = 0;
       const opacity = st === 0 ? "0.4" : "1";
+      const tipText =
+        item.key === "Rogue"
+          ? "Show or hide Rogue Genes (disconnected genes with no visible edges)."
+          : item.key === "Gene"
+          ? "Show or hide Other Gene nodes."
+          : `Cycle display state for ${item.label} nodes (highlight, plain gene, or hidden).`;
       return `
       <div style="display:grid; grid-template-columns: 24px 1fr 30px; align-items:center; font-size:0.85rem; opacity:${opacity}; transition: opacity 0.2s; cursor:default; pointer-events:auto; margin-bottom: 6px;">
         <div style="display:flex; align-items:center; justify-content:center;">
           ${markerHtml({ ...item, state: st })}
         </div>
         <span style="padding-left: 8px;">${item.label}</span>
-        <div onclick="event.stopPropagation(); window.toggleType('${item.key}')" style="cursor:pointer; display:flex; align-items:center; justify-content:center; color:#bbb; pointer-events:auto;" title="Toggle Visibility">
+        <div onclick="event.stopPropagation(); window.toggleType('${item.key}')" style="cursor:pointer; display:flex; align-items:center; justify-content:center; color:#bbb; pointer-events:auto;" data-tooltip="${tipText}">
           ${getIcon(st)}
         </div>
       </div>
@@ -229,11 +235,16 @@ window.renderEdgeLegend = function () {
       let st = VISIBILITY_STATE[item.key] ?? (item.key === "EdgeCoexp" ? 2 : 0);
       const opacity = st === 0 ? "0.4" : "1";
 
+      const edgeTip =
+        item.key === "EdgeBoth"
+          ? "Show or hide TF–promoter regulation arrows from the active search."
+          : "Show or hide coexpression edges.";
+
       return `
         <div style="display:grid; grid-template-columns: 24px 1fr 30px; align-items:center; font-size:0.85rem; opacity:${opacity}; transition: opacity 0.2s; cursor:default; pointer-events:auto; margin-bottom: 6px;">
           <div style="display:flex; align-items:center; justify-content:center;">${item.icon}</div>
           <span style="padding-left: 8px;">${item.label}</span>
-          <div onclick="event.stopPropagation(); window.toggleEdgeType('${item.key}')" style="cursor:pointer; display:flex; align-items:center; justify-content:center; color:#bbb;" title="Toggle Visibility">
+          <div onclick="event.stopPropagation(); window.toggleEdgeType('${item.key}')" style="cursor:pointer; display:flex; align-items:center; justify-content:center; color:#bbb;" data-tooltip="${edgeTip}">
             ${getIcon(st)}
           </div>
         </div>
@@ -336,8 +347,8 @@ window.renderClusterLegend = function () {
           <span>CLUSTERS (${CLUSTER_STATE.legend.length})</span>
         </div>
         <div style="display:flex; align-items:center; gap:4px; color:#bbb; pointer-events:auto;">
-          <button type="button" class="cluster-icon-btn" onclick="event.preventDefault(); event.stopPropagation(); window.openClusterOraModal()" title="Show ORA Report">${headerOraIcon}</button>
-          <button type="button" class="cluster-icon-btn" onclick="event.preventDefault(); event.stopPropagation(); window.toggleAllClusters()" title="${allActive ? "Hide All" : "Show All"}">${headerIcon}</button>
+          <button type="button" class="cluster-icon-btn" onclick="event.preventDefault(); event.stopPropagation(); window.openClusterOraModal()" data-tooltip="Open the ORA enrichment report for active clusters.">${headerOraIcon}</button>
+          <button type="button" class="cluster-icon-btn" onclick="event.preventDefault(); event.stopPropagation(); window.toggleAllClusters()" data-tooltip="${allActive ? "Hide all functional cluster highlights." : "Show all functional cluster highlights."}">${headerIcon}</button>
         </div>
       </summary>
       <div style="display:flex; flex-direction:column; gap:2px; margin-top:6px; pointer-events:auto;">
@@ -362,7 +373,8 @@ window.renderClusterLegend = function () {
           class="cluster-color-input"
           data-cluster-color-id="${safeCid}"
           value="${safeColor}"
-          title="Change cluster color"
+          data-tooltip="Change this cluster's highlight color."
+          data-tooltip-hint="false"
           onclick="event.stopPropagation();"
           oninput="event.stopPropagation(); window.setClusterColor('${safeCid}', this.value, false)"
           onchange="event.stopPropagation(); window.setClusterColor('${safeCid}', this.value, true)"
@@ -370,10 +382,10 @@ window.renderClusterLegend = function () {
         <span
           class="cluster-legend-name"
           data-cluster-name-id="${safeCid}"
-          title="${safeName} (${c.count} genes) — Click to view ORA report"
+          data-tooltip="${safeName} (${c.count} genes) — Click to open its ORA enrichment report."
           onclick="event.stopPropagation(); window.openClusterOraModal('${safeCid}')"
         >${safeName}<span class="cluster-legend-count">(${c.count})</span></span>
-        <button type="button" class="cluster-icon-btn" title="${isActive ? "Hide cluster" : "Show cluster"}" onclick="event.stopPropagation(); window.toggleCluster('${safeCid}')">${eyeIcon}</button>
+        <button type="button" class="cluster-icon-btn" data-tooltip="${isActive ? "Hide this cluster's highlight." : "Show this cluster's highlight."}" data-tooltip-hint="false" onclick="event.stopPropagation(); window.toggleCluster('${safeCid}')">${eyeIcon}</button>
       </div>
     `;
     })

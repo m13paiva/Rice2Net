@@ -129,7 +129,7 @@ window.showDemoImportNotice = function () {
       <span>
         <strong>Web Demo Import:</strong> Gene annotation lookup and motif causality are limited to the curated demo genes in Web Demo mode.
       </span>
-      <button type="button" class="demo-notice-close" onclick="window.hideDemoImportNotice()" title="Dismiss">&times;</button>
+      <button type="button" class="demo-notice-close" onclick="window.hideDemoImportNotice()" data-tooltip="Dismiss notice." data-tooltip-hint="false">&times;</button>
     `;
     container.appendChild(toast);
   }
@@ -141,7 +141,175 @@ window.hideDemoImportNotice = function () {
   if (toast) toast.style.display = "none";
 };
 
+/**
+ * Initializes floating hover descriptions for all UI controls carrying `data-tooltip`.
+ * Uses document-level event delegation so both static and dynamically rendered controls
+ * display responsive, viewport-clamped tooltips without clipping inside scrollable panels.
+ */
+function initUiHoverTooltips() {
+  if (window.__UI_HOVER_TOOLTIPS_INIT__) return;
+  window.__UI_HOVER_TOOLTIPS_INIT__ = true;
+
+  let tip = document.getElementById("ui-hover-tooltip");
+  if (!tip) {
+    tip = document.createElement("div");
+    tip.id = "ui-hover-tooltip";
+    tip.setAttribute("role", "tooltip");
+    document.body.appendChild(tip);
+  }
+
+  let activeEl = null;
+  let showTimer = null;
+  let isVisible = false;
+
+  function findTooltipTarget(node) {
+    if (!node || node.nodeType !== 1) return null;
+    if (node.closest && node.closest("#homepage-overlay")) return null;
+    const el = node.closest ? node.closest("[data-tooltip]") : null;
+    if (!el) return null;
+    const text = (el.getAttribute("data-tooltip") || "").trim();
+    return text ? el : null;
+  }
+
+  function hideTooltip() {
+    clearTimeout(showTimer);
+    showTimer = null;
+    activeEl = null;
+    isVisible = false;
+    tip.classList.remove("visible");
+  }
+
+  function renderAndPosition(el) {
+    if (!el || !document.body.contains(el)) {
+      hideTooltip();
+      return;
+    }
+    const text = (el.getAttribute("data-tooltip") || "").trim();
+    if (!text) {
+      hideTooltip();
+      return;
+    }
+
+    const showHint = el.getAttribute("data-tooltip-hint") !== "false";
+    tip.textContent = "";
+    const mainDiv = document.createElement("div");
+    mainDiv.textContent = text;
+    tip.appendChild(mainDiv);
+
+    if (showHint) {
+      const hintDiv = document.createElement("div");
+      hintDiv.className = "ui-tt-hint";
+      hintDiv.textContent = "See About Rice2Net for full details.";
+      tip.appendChild(hintDiv);
+    }
+
+    // Measure after rendering content
+    const rect = el.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) {
+      hideTooltip();
+      return;
+    }
+    const tipRect = tip.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const pad = 8;
+    const gap = 10;
+
+    let left;
+    let top;
+
+    const sidebar = el.closest("#sidebar");
+    const legend = el.closest("#legend");
+    const toolbar = el.closest("#toolbar");
+
+    if (sidebar) {
+      const sbRect = sidebar.getBoundingClientRect();
+      if (sbRect.right + gap + tipRect.width <= vw - pad) {
+        left = sbRect.right + gap;
+        top = rect.top + (rect.height - tipRect.height) / 2;
+      } else {
+        left = rect.left + (rect.width - tipRect.width) / 2;
+        top = rect.top - gap - tipRect.height >= pad ? rect.top - gap - tipRect.height : rect.bottom + gap;
+      }
+    } else if (legend) {
+      if (rect.left - gap - tipRect.width >= pad) {
+        left = rect.left - gap - tipRect.width;
+        top = rect.top + (rect.height - tipRect.height) / 2;
+      } else {
+        left = rect.left + (rect.width - tipRect.width) / 2;
+        top = rect.top - gap - tipRect.height >= pad ? rect.top - gap - tipRect.height : rect.bottom + gap;
+      }
+    } else if (toolbar) {
+      left = rect.left + (rect.width - tipRect.width) / 2;
+      top = rect.bottom + gap;
+    } else {
+      left = rect.left + (rect.width - tipRect.width) / 2;
+      top = rect.top - gap - tipRect.height >= pad ? rect.top - gap - tipRect.height : rect.bottom + gap;
+    }
+
+    left = Math.max(pad, Math.min(vw - tipRect.width - pad, left));
+    top = Math.max(pad, Math.min(vh - tipRect.height - pad, top));
+
+    tip.style.left = `${Math.round(left)}px`;
+    tip.style.top = `${Math.round(top)}px`;
+    tip.classList.add("visible");
+    isVisible = true;
+  }
+
+  function scheduleShow(el) {
+    if (el === activeEl && (isVisible || showTimer)) return;
+    clearTimeout(showTimer);
+    activeEl = el;
+    const delay = isVisible ? 70 : 200;
+    showTimer = setTimeout(() => {
+      showTimer = null;
+      if (activeEl === el) renderAndPosition(el);
+    }, delay);
+  }
+
+  document.addEventListener("pointerover", (e) => {
+    const el = findTooltipTarget(e.target);
+    if (!el) {
+      if (activeEl || isVisible) hideTooltip();
+      return;
+    }
+    scheduleShow(el);
+  });
+
+  document.addEventListener("pointerout", (e) => {
+    const nextEl = findTooltipTarget(e.relatedTarget);
+    if (!nextEl) {
+      hideTooltip();
+    } else if (nextEl !== activeEl) {
+      scheduleShow(nextEl);
+    }
+  });
+
+  document.addEventListener("focusin", (e) => {
+    try {
+      if (e.target && e.target.matches && e.target.matches(":focus-visible")) {
+        const el = findTooltipTarget(e.target);
+        if (el) scheduleShow(el);
+      }
+    } catch (_) {
+      // Ignore environments without :focus-visible
+    }
+  });
+
+  document.addEventListener("focusout", hideTooltip);
+  document.addEventListener("pointerdown", hideTooltip, true);
+  window.addEventListener("scroll", hideTooltip, true);
+  window.addEventListener("resize", hideTooltip);
+  window.addEventListener("blur", hideTooltip);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") hideTooltip();
+  });
+
+  window.hideUiHoverTooltip = hideTooltip;
+}
+
 initDemoModeUI();
+initUiHoverTooltips();
 
 if (typeof window.__APP_CORE__.main === 'function') {
   window.__APP_CORE__.main();
