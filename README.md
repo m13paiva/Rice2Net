@@ -3,30 +3,59 @@
 <img src="figures/rice2net_logo_w_background.png" alt="Rice2Net Logo" width="100%"/>
 
 <p align="center">
+  <a href="https://github.com/m13paiva/Rice2Net/tree/main">
+    <img src="https://img.shields.io/badge/Web_App_(main_branch)-1e88e5?style=for-the-badge&logo=github&logoColor=white" alt="Go to Web App (main branch)" height="44">
+  </a>
+  &nbsp;
   <a href="https://m13paiva.github.io/Rice2Net/">
-    <img src="https://img.shields.io/badge/Try_Live_Web_Demo-555555?style=for-the-badge" alt="Try Live Web Demo" height="46">
+    <img src="https://img.shields.io/badge/Try_Live_Web_Demo-555555?style=for-the-badge" alt="Try Live Web Demo" height="44">
   </a>
 </p>
 
-## About Rice2Net
+## About Rice2Net Desktop
 
-Rice2Net is a webtool for the visualization, exploration, and analysis of the rice (*Oryza sativa*) gene regulatory network (GRN) and coexpression data. The tool interfaces with a Neo4j graph database to render topological data into a force-directed graph. Users filter subnetworks, manipulate node visibility, adjust layout parameters, and cross-reference genes with functional annotations.
+**Rice2Net Desktop** is a standalone, 100% offline cross-platform desktop application for the visualization, exploration, and analysis of the rice (*Oryza sativa*) gene regulatory network (GRN), coexpression topology, and functional annotations.
+
+Originally designed as a web application backed by a Neo4j graph database (see the **[Web App (`main` branch)](https://github.com/m13paiva/Rice2Net/tree/main)**), Rice2Net Desktop packages the complete platform into a native desktop app powered by **Tauri v2** and an embedded **Rust + SQLite** engine—requiring no Neo4j server, Node.js runtime, or internet connection to run.
+
+### Offline Data Pack Architecture
+
+| Data Pack | Packaging | Compressed / On Disk | Contents |
+| --- | --- | ---: | --- |
+| **Core Annotations & ORA** (`rice_metadata.db`) | Bundled with installer | 65.6 MB | All 46,036 rice genes, multi-format aliases (RAP, MSU, symbols, TF IDs), GO/MapMan/KEGG/UniProt/TF metadata, and pre-propagated ORA index (`14,776` terms, `390,862` links) |
+| **Promoter-Binding Motifs** (`rice_motifs.db.gz`) | Bundled with installer *(auto-unpacked once on first launch)* | 193.4 MB → 690.6 MB | `501` TF motifs with `PWM` matrices, `984` `HAS_MOTIF` links, and `11,583,032` FIMO promoter-binding occurrences across PlantTFDB, JASPAR Core, JASPAR Unvalidated, and CIS-BP |
+| **Reference Coexpression Network & Clusters** (`rice_coexpression.db.gz`) | Optional extra pack *(in-app **Data Packs** download or offline `.db.gz` import)* | 53.7 MB → 89.9 MB | `21,169` connected genes with precomputed global coordinates, `1,556,409` signed `z ≥ 1.0` coexpression edges, `14` curated functional clusters, `19,547` cluster memberships, and `2,270` precomputed `ENRICHED_IN` ORA terms |
+
+## Installation
+
+Download the installer for your operating system from the [GitHub Releases](https://github.com/m13paiva/Rice2Net/releases) page:
+
+* **Linux (Ubuntu / Debian):** Install the `.deb` package (`sudo apt install ./Rice2Net_2.1.0_amd64.deb`) or run the `.AppImage` (`chmod +x Rice2Net_*.AppImage && ./Rice2Net_*.AppImage`).
+* **Windows (10 / 11):** Run the `.exe` (NSIS) or `.msi` installer.
+  * *Unsigned installer note:* If Windows SmartScreen displays *"Windows protected your PC"*, click **More info → Run anyway**.
+* **macOS (Apple Silicon `aarch64` & Intel `x86_64`):** Open the `.dmg` image and drag **Rice2Net** into `/Applications`.
+  * *Unsigned app note:* If macOS Gatekeeper blocks the first launch, right-click **Rice2Net.app → Open**, or run `xattr -cr /Applications/Rice2Net.app` once in Terminal.
 
 ## Usage
 
-Rice2Net provides a canvas paired with a control panel. On startup, the application opens on a lightweight empty canvas presenting a start menu with live database status and three quick-start options: **Show Global Network** (loads the full reference network and its 14 precomputed functional clusters), **Filter Subnetwork** (expands **Target Explorer** exclusively to query specific genes on demand), and **Import Network** (expands **Import** exclusively to upload a JSON layout or edge table, or drag & drop directly onto the canvas). Once a network is displayed, users navigate the canvas using Pan, Select, and Auto-Fit controls in the top-left toolbar alongside a **Clear Canvas** button that returns immediately to the start menu (or to an Imported Network start menu with **Clear Imports** when working with imported files) without forcing a global network reload. The Control Panel functionalities are divided into the following sections:
+Rice2Net Desktop provides an interactive canvas paired with a control panel. On startup, the application opens on a lightweight empty canvas presenting a start menu with live offline pack status:
+
+* **Without the optional Coexpression pack:** Quick-start options include **Open Sample Network** (explores the bundled 1,223-gene offline sample network immediately), **Filter Subnetwork** (filters an open sample or imported network, or opens **Data Packs** to install the reference network), **Import Network** (load custom JSON layouts or TSV/CSV edge tables with full 46k-gene offline annotations, ORA, and promoter motifs, or drag & drop directly onto the canvas), and **Install Reference Coexpression Pack / Manage Packs**.
+* **With the optional Coexpression pack installed:** Quick-start options include **Show Global Network** (loads the full 21,169-gene, 1.55M-edge reference network and its 14 precomputed functional clusters), **Filter Subnetwork** (queries target subnetworks directly from local SQLite on demand), **Import Network**, and **Manage Offline Data Packs**.
+
+Once a network is displayed, navigate with Pan, Select, and Auto-Fit controls in the top-left toolbar alongside **Clear Canvas** to return cleanly to the start menu. All native Save and Import dialogs default to your **Desktop** on first use and remember the last directory used across sessions.
 
 <details><summary><b>Target Explorer</b></summary>
 
-The **Target Explorer** (collapsed by default on startup) allows users to isolate subnetworks based on a list of genes. When the global network is not loaded in memory, subnetwork filtering and node expansion query the Neo4j backend directly on demand; when the global network or an imported network is loaded, they execute in memory.
+The **Target Explorer** (collapsed by default on startup) allows users to isolate subnetworks based on a list of genes. When the optional coexpression pack is installed and the global network is not loaded in memory, subnetwork filtering and node expansion query the local SQLite database directly on demand; when exploring the bundled sample network, the global network, or an imported network, they execute in memory.
 
 * **Target Input:** Users input gene queries (RAP-DB IDs, MSU IDs, gene identifiers, or symbols) manually or via a `.txt` file upload.
-* **Z-Score Threshold:** Dynamically displayed whenever the active network (or reference database metadata) contains edge `z_score` values (automatically hidden when absent). Bounds adapt to the active network's minimum and maximum `z_score` with a default threshold of `1.00`. Subnetwork extraction (`Filter Subnetwork`) and node expansion operate strictly over edges with `z_score` greater than or equal to the current slider value, allowing users to adjust the threshold and re-filter cleanly.
+* **Z-Score Threshold:** Dynamically displayed whenever the active network (or reference database metadata) contains edge `z_score` values (automatically hidden when absent). Bounds adapt to the active network's minimum and maximum `z_score` with a default threshold of `1.00`. Subnetwork extraction (`Filter Subnetwork`) and node expansion operate strictly over edges with `z_score` greater than or equal to the current slider value.
 * **Search Depth:** Determines how many topological steps (edges) away from the target genes the network traverses to pull in neighboring nodes.
-* **Prune Dead Ends:** A toggle that removes "leaf" nodes (nodes with a degree of 1) from the filtered subnetwork, retaining the interconnected graph.
-* **Connect Neighbors:** This toggle dictates graph traversal logic during subnetwork filtering. When enabled, the filter identifies and draws edges between nodes in the target subset and their retrieved neighbors. When disabled, the filter draws edges radiating from the initial target nodes, resulting in a radial topology. This logic applies to graph manipulation: when enabled during node expansion, the system draws edges between introduced nodes and existing nodes on the canvas. When disabled, introduced nodes connect exclusively to the expanded parent node.
-* **Graph Manipulation:** While in "Select" mode, right-clicking a node reveals manipulation options:
-  * **Expand:** Checks for additional database neighbors at the active Z-Score threshold and fetches/renders missing 1st-degree neighbors (and optional cross-edges) onto the canvas.
+* **Prune Dead Ends:** Removes "leaf" nodes (degree 1) from the filtered subnetwork, retaining the interconnected core.
+* **Connect Neighbors:** Controls whether edges between retrieved neighbors (and existing canvas nodes during expansion) are included, or whether edges radiate strictly from target/parent nodes.
+* **Graph Manipulation:** While in **Select** mode, right-clicking a node reveals manipulation options:
+  * **Expand:** Fetches and renders missing 1st-degree neighbors (and optional cross-edges) at the active Z-Score threshold.
   * **Contract:** Removes leaf nodes attached to the selected node.
   * **Pop:** Deletes the selected node from the visualization (returning to the start menu if the last node is removed).
 
@@ -34,119 +63,88 @@ The **Target Explorer** (collapsed by default on startup) allows users to isolat
 
 <details><summary><b>Analyze</b></summary>
 
-The **Analyze** panel runs on-the-fly network analyses strictly on the currently visible nodes and edges displayed on the canvas.
+The **Analyze** panel runs 100% offline analyses strictly on the currently visible nodes and edges displayed on the canvas.
 
-* **Community Discovery:** Collapsed by default inside *Analyze*. Partitions the visible graph into densely interconnected modules using two-level undirected **Infomap** (`@mapequation/infomap` WebAssembly) and evaluates **ORA (Over-Representation Analysis)** via exact upper-tail Hypergeometric tests with per-source Benjamini–Hochberg FDR across **GO:BP**, **GO:MF**, **GO:CC** (using true-path `IS_A`/`PART_OF` DAG propagation), **MapMan**, and **KEGG**.
-  * **Markov Time:** Controls module resolution in Infomap (default `1`).
-  * **Background Gene Set & Scope:** Choose between *All genes in global network* (default, at the active Z-Score threshold), *All genes in rice genome*, or a *Custom list* (pasted or uploaded as `.txt`/`.tsv`/`.csv`), and restrict the statistical universe to *Only annotated* genes or *All genes*.
-  * **Adjusted p-value Threshold:** Controls the BH-FDR cutoff (default `0.05`). Only modules with at least one significant ORA term are displayed.
-  * **Interactive Cluster Management & ORA Report:** Toggle individual or all cluster highlights, recolor clusters live, or click any cluster name (or the header ORA icon) in the legend to open the **ORA Report** modal, where clusters can be renamed, merged into another cluster, or deleted. The ORA Report provides source filter chips, 3-level multi-parameter sorting (*Order by → Then → Then* and clickable headers), horizontal **Fold** bar plots (0-to-max axis on a light-green to dark-red color scale), clickable `X` (cluster overlap) and `Y` (background term) counts opening searchable gene list popups (with clickable Node Details inspection and `.tsv`/`.txt` downloads), and TSV export for ORA tables and cluster gene lists.
-* **Promoter-Binding Motifs:** Searches TF–promoter regulatory relationships across currently visible edges using selectable motif sources (**PlantTFDB**, **JASPAR Core**, **JASPAR Unvalidated**, and **CIS-BP**).
-  * Running the search replaces any previous regulation results, displays the matched directional edges, and adds **Regulation** to the Edge Legend in the visible state.
-  * Toggling **Regulation** in the Edge Legend shows or hides the current results without re-querying the database.
-  * **Export Binding Events (.tsv):** Shown inside *Promoter-Binding Motifs* when regulatory edges are found. Batch-exports a `.tsv` table (`promoter_binding_events.tsv`) across every visible directed regulation edge containing all source-filtered TF–promoter binding events (`Source`, `Target`, `Weight`, `Z_Score`, `Sign`, `Motif_ID`, `Motif_Source`, `Matched_Sequence`, `Strand`, `Position`, `Position_Start`, `Position_Stop`, `P_Value`, `Q_Value`, `Occurrence`, and `PWM` as a JSON `[A, C, G, T]` probability matrix, respecting the active **Locus ID Format**).
-  * **Edge Details, Motif Sequence Logos & Single-Edge Download:** Clicking any regulatory edge in Select mode displays its source-filtered TF–promoter binding events table (styled consistently with the ORA Report) with a **Motif** column rendering each motif's ID above its vector SVG DNA sequence logo computed from `Motif.pwm` (information content in bits). Clicking any logo opens an enlarged preview modal with consensus sequence, per-position bit breakdowns, and **Download Logo (.svg)** / **Download PWM (.tsv)** actions, alongside a **Download (.tsv)** button to export that individual edge's binding events and PWMs (`promoter_binding_<Source>_to_<Target>.tsv`).
+* **Community Discovery:** Partitions the visible graph using two-level undirected **Infomap** (`@mapequation/infomap` WebAssembly) and evaluates **ORA (Over-Representation Analysis)** via native Rust exact upper-tail Hypergeometric tests with per-source Benjamini–Hochberg FDR across **GO:BP**, **GO:MF**, **GO:CC** (true-path `IS_A`/`PART_OF` DAG propagation), **MapMan**, and **KEGG**.
+  * **Parameters:** Configure **Markov Time** (default `1`), **Background Gene Set** (*All genes in global network*, *All genes in rice genome*, or *Custom list*), **Background Gene Scope** (*Only annotated* or *All genes*), and **Adjusted p-value Threshold** (default `0.05`).
+  * **Interactive Cluster Management & ORA Report:** Toggle/recolor clusters in the legend or open the **ORA Report** modal to rename, merge, or delete clusters, filter by annotation source, sort across up to 3 parameters, inspect horizontal **Fold** bar plots, click `X`/`Y` overlap counts for searchable gene lists, and export TSV reports.
+* **Promoter-Binding Motifs:** Searches TF–promoter regulatory relationships across currently visible edges using selectable motif sources (**PlantTFDB**, **JASPAR Core**, **JASPAR Unvalidated**, and **CIS-BP**) against the local `rice_motifs.db` SQLite pack.
+  * Displays directional regulatory arrows and adds **Regulation** to the Edge Legend for instant toggling.
+  * **Export Binding Events (.tsv):** Batch-exports `promoter_binding_events.tsv` with full motif binding coordinates, p/q-values, occurrences, and JSON `[A, C, G, T]` PWMs.
+  * **Edge Details & Motif Sequence Logos:** Clicking any regulatory edge in Select mode displays source-filtered binding events with inline vector SVG DNA sequence logos computed from `Motif.pwm`, enlarged consensus/bit previews, **Download Logo (.svg)** / **Download PWM (.tsv)**, and per-edge `.tsv` export.
 
 </details>
 
 <details><summary><b>Layout</b></summary>
 
-The **Layout** panel provides control over the rendering and the D3.js force simulation engine.
+The **Layout** panel provides control over Canvas rendering and the D3.js force simulation engine.
 
-* **Visual Settings:** Controls for toggling Light/Dark themes, base node size, degree-based node scaling (sizes nodes based on edge count), edge width, and edge opacity.
-* **Physics Settings:** Modifiers for the graph algorithm. Users adjust Link Length (spring distance), Repulsion (charge force between nodes), Collision Radius (prevents node overlap), and Compression (radial force pulling nodes toward the canvas center).
+* **Visual Settings:** Light/Dark theme toggle (persisted across desktop launches), base node size, degree-based node scaling, edge width, and edge opacity.
+* **Physics Settings:** Link Length, Repulsion, Collision Radius, and Compression (radial pull toward center).
 * **Recalculate Layout:** Reignites the physics simulation to untangle topological structures after filtering or manipulation.
 
 </details>
 
 <details><summary><b>Export</b></summary>
 
-The **Export** suite allows users to extract visualizations and tabular data.
+All exports open a native OS **Save As** dialog (defaulting to Desktop on first use and remembering the latest save folder).
 
-* **Locus ID Format:** A toggle that defines whether exported data files (Edges, Genes, ORA gene lists, and Promoter-Binding Events) prioritize RAP-DB or MSU formatting for gene identifiers.
-* **Export Image (.png):** Generates a high-resolution snapshot of the canvas and active node/cluster legends. A "Show all edges" toggle forces the renderer to paint edges connected to transparent (hidden) nodes.
-* **Export Edges (.tsv):** Downloads visible topological links, including source/target mapping, edge weights, Z-scores (when present), directionality flags, interaction signs (`+`/`-`), and active cluster metadata (`#RICE2NET_*` header lines with cluster names, colors, and p-value threshold plus `Source_Cluster` / `Target_Cluster` columns).
-* **Export Layout (.json):** Saves spatial coordinates (`x`, `y`), node/edge metadata (including `weight`, `z_score`, and `sign`), and active cluster definitions (gene memberships, names, colors, and ORA threshold), allowing the user to import and restore the full visualization.
-* **Export Genes (.tsv):** Downloads a tabular list of visible genes along with flattened metadata columns (Cluster ID/Name/Color/Threshold, Symbol, Transcription Factor families, GO terms, KEGG pathways, MapMan bins, and UniProt entries).
+* **Locus ID Format:** Switch exported gene IDs between RAP-DB and MSU formatting.
+* **Export Image (.png):** High-resolution snapshot of the canvas and active node/cluster legends (with optional *"Show all edges"* toggle).
+* **Export Edges (.tsv):** Visible links with weights, Z-scores, directionality, interaction signs (`+`/`-`), and active cluster metadata.
+* **Export Layout (.json):** Restorable coordinates (`x`, `y`), metadata, and active cluster definitions.
+* **Export Genes (.tsv):** Visible genes with flattened cluster, symbol, TF family, GO, KEGG, MapMan, and UniProt metadata columns.
 
 </details>
 
 <details><summary><b>Import</b></summary>
 
-The **Import** section allows users to load custom networks or restore saved application states (via file picker or drag-and-drop onto the canvas), overriding the Neo4j database topology while still resolving gene types and annotations on demand.
+Load custom networks or restore saved application states via native file picker (Desktop-first + last-used folder memory) or drag-and-drop onto the canvas, overriding the default topology while resolving all 46,036 rice gene types, aliases, annotations, ORA terms, and promoter motifs offline.
 
-* **Load Layout JSON:** Restores a network exported via the "Export Layout (.json)" function without recalculating the physics engine. Node types and aliases are hydrated on demand against the database even if the global network has not been loaded. If cluster metadata is present, clusters are restored with their saved names/colors and automatically re-analyzed with **ORA** using the saved adjusted p-value threshold. If edge `z_score` values are present, the Z-Score slider dynamically updates to the imported network's range (defaulting to `1.00`).
-* **Load Edges TSV:** Accepts a `.tsv`, `.csv`, or `.txt` file containing Source and Target columns (with optional Weights, Z-scores, Signs, and Rice2Net cluster metadata/columns). The application builds the topology, resolves node types and aliases against the database on demand, calculates a physics layout, configures the Z-Score slider when `Z_Score` values are present, and automatically restores clusters and runs **ORA** when cluster information is included.
-* **Imported Start Menu & Clear Imports:** Clicking **Clear Canvas** while viewing an imported network opens a dedicated Imported Network start menu (`Imported network ready · X connected genes · Y edges`) offering **Show Global Network** (reloads the full imported network and saved clusters), **Filter Subnetwork** (filters within the imported network), and **Clear Imports** (*Return to reference database*). Clicking **Clear Imports** or the `✕` button next to an imported filename clears the imported data, resets clusters and regulation overlays, restores database Z-Score bounds, and returns immediately to the Reference Database start menu without forcing a global network reload.
+* **Load Layout JSON:** Restores exported `.json` layouts without recalculating physics, automatically re-running offline ORA on saved clusters.
+* **Load Edges TSV:** Builds topology from `.tsv`/`.csv`/`.txt` edge lists, resolves gene types offline, computes layout, adapts Z-Score bounds, and restores clusters if present.
+* **Imported Start Menu & Clear Imports:** Clearing the canvas from an imported network opens a dedicated Imported Network start menu with **Clear Imports** to return cleanly to the main start menu.
 
 </details>
 
 ## Data
 
-<details><summary><b>Annotation Sources</b></summary>
+<details><summary><b>Annotation Sources (Bundled — <code>rice_metadata.db</code>)</b></summary>
 
-Rice2Net aggregates annotations and sequence identifiers from databases to provide context for each node. The following annotation sources are integrated into the database:
+Rice2Net integrates annotations across all 46,036 rice genes directly inside the bundled SQLite database:
 
-* **Gene Identifiers:** Primary cross-referencing utilizes **RAP-DB** (Rice Annotation Project) and **MSU** (Michigan State University) locus IDs, alongside gene symbols and GenBank identifiers.
-* **Gene Ontology (GO):** Functional classification terms (Biological Process, Molecular Function, Cellular Component) mapped to EBI QuickGO URLs, together with full GO DAG parent-child relationships (`IS_A` and `PART_OF`) stored directly in Neo4j for true-path ORA propagation.
-* **MapMan:** Ontology bin codes detailing metabolic pathways and cellular processes.
-* **KEGG:** (Kyoto Encyclopedia of Genes and Genomes) Mapped pathway codes and network descriptions.
-* **UniProt:** Cross-referenced protein database entries containing reviewed status, protein names, and alias mapping.
-* **Transcription Factor (TF) Databases:** TF families are assigned using **PlantTFDB** (for TFs) and **iTAK v1.8** (for Predicted TFs and Predicted TRs).
+* **Gene Identifiers:** **RAP-DB** and **MSU** locus IDs, gene symbols, GenBank identifiers, and TF transcript IDs.
+* **Gene Ontology (GO):** Biological Process, Molecular Function, and Cellular Component terms mapped to EBI QuickGO URLs, with GO DAG (`IS_A` / `PART_OF`) relationships pre-propagated in the local SQLite ORA index.
+* **MapMan:** Hierarchical ontology bin codes (`SUBCATEGORY_OF` propagated, excluding bin `35: not assigned`).
+* **KEGG:** Mapped pathway codes, descriptions, and interactive pathway viewer links.
+* **UniProt:** Cross-referenced protein entries, reviewed status, protein names, and aliases.
+* **Transcription Factor Databases:** **PlantTFDB** (TFs) and **iTAK v1.8** (Predicted TFs and Predicted TRs).
 
 </details>
 
-<details><summary><b>Coexpression</b></summary>
+<details><summary><b>TF-Promoter Binding (Bundled — <code>rice_motifs.db.gz</code>)</b></summary>
 
-The dataset comprises 1402 samples from photosynthetic tissues. Treatments include abiotic stress, physiological conditions, chemical applications, biotic stress, and genetic modifications. Genetic modifications involve mutations influencing chloroplast development.
+Motif references are sourced from **PlantTFDB**, **JASPAR Core**, **JASPAR Unvalidated**, and **CIS-BP** (`501` motifs with full Position Weight Matrices, `984` `HAS_MOTIF` TF links, and `11,583,032` FIMO promoter-binding occurrences scanned across 2,000 bp upstream promoter windows extracted with **bedtools**).
+
+</details>
+
+<details><summary><b>Coexpression & Network Performance (Optional Pack — <code>rice_coexpression.db.gz</code>)</b></summary>
+
+The optional reference coexpression pack integrates 1,402 photosynthetic-tissue RNA-seq samples across 50 NCBI SRA BioProjects (IRGSP-1.0), reconstructed using the **Seidr** six-algorithm ensemble (Pearson, Spearman, PCOR, GENIE3, CLR, ARACNE; Inverse Rank Product aggregation; backbone pruned at `z ≥ 1.0`, yielding `21,169` connected genes and `1,556,409` signed edges: `1,447,263 +` / `109,146 -`) plus 14 curated functional clusters (`19,547` genes, `2,270` precomputed `ENRICHED_IN` ORA terms).
 
 <p align="center">
-  <img src="figures/dataset_comp.png" alt="Overview of the transcriptomic dataset composition across 1402 curated samples." width="100%">
+  <img src="figures/dataset_comp.png" alt="Overview of the transcriptomic dataset composition across 1402 curated samples." width="85%">
 </p>
-
-The reference transcriptome and proteome for Oryza sativa subsp. japonica (genome assembly IRGSP-1.0) were used. Data was sourced from the following NCBI SRA BioProjects: PRJNA1219119, PRJNA609211, PRJNA1255502, PRJNA575016, PRJNA1073311, PRJNA753062, PRJNA890021, PRJNA917024, PRJNA1020267, PRJNA1293730, PRJNA933387, PRJNA350792, PRJNA1174730, PRJNA1198503, PRJNA1068025, PRJNA358135, PRJNA716196, PRJNA532802, PRJNA603205, PRJNA1120955, PRJNA1229755, PRJNA1148223, PRJNA1067293, PRJNA1234113, PRJNA1234517, PRJNA730675, PRJEB64872, PRJNA1036792, PRJNA1121593, PRJNA751936, PRJNA1011474, PRJNA802358, PRJNA894465, PRJNA1019094, PRJNA741871, PRJNA430015, PRJNA601442, PRJNA450806, PRJNA811347, PRJNA1141930, PRJNA1260801, PRJNA1067651, PRJNA790476, PRJNA767196, PRJNA386172, PRJNA609653, PRJNA631179, PRJNA1010774, PRJNA408068, and PRJNA560146.
-
-RNA-seq data processing was executed using a standard pipeline. Read trimming and quality filtering were performed applying a sliding window size of 4 and a mean quality threshold of 20. Transcript quantification was carried out with 100 bootstrap samples, and quality control metrics were aggregated. BioProjects exhibiting a mean sample alignment rate below 60% were excluded. Transcript abundances were aggregated into gene counts, and data was normalized to generate Variance Stabilizing Transformation (VST) matrices. Prior to network inference, genes were filtered to retain those maintaining a minimum count of 10 in at least 10% of the dataset, with a cross-dataset variance of ≥ 0.5.
-
-The expression matrix was subjected to GRN reconstruction using the Seidr toolkit. An ensemble of six inference algorithms was applied: Pearson correlation, Spearman rank correlation, Partial correlation (PCOR), Random Forests (GENIE3), Context Likelihood of Relatedness (CLR), and Algorithm for the Reconstruction of Accurate Cellular Networks (ARACNE). Seidr's Inverse Rank Product (IRP) method was used to aggregate the networks generated by each algorithm into a consensus network. This consensus network was pruned using Seidr's backbone function with a Z-score threshold of 1.0 to extract the network topology.
-
-</details>
-
-<details><summary><b>Network Performance</b></summary>
-
-The global network was evaluated against functional annotations across both Gene Ontology (GO) and MapMan hierarchies:
 
 | Annotation Source | Evaluated Terms / Bins | Macro AUROC | Median AUROC (SD) | AUROC IQR | AUROC Range (Min–Max) | Micro AUROC |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | **Gene Ontology (GO)** | 1,788 | 0.6949 | 0.6880 (0.1137) | 0.6214–0.7640 | 0.4401–0.9971 | 0.8314 |
 | **MapMan** | 780 | 0.7440 | 0.7488 (0.1197) | 0.6632–0.8219 | 0.4644–0.9991 | 0.7905 |
 
-Network saturation analysis evaluated the macro-averaged AUROC across dataset subsets of varying BioProject counts. The macro-averaged AUROC reached a performance plateau at 20 BioProjects for GO and MapMan annotations.
-
 <p align="center">
   <img src="figures/violin_half.png" alt="Distributional variance of macro-averaged AUROC" width="49%">
   <img src="figures/sat_auroc.png" alt="Network performance saturation analysis." width="49%">
 </p>
-
-</details>
-
-<details><summary><b>TF-Promoter Binding</b></summary>
-
-Motif references used in TF-Promoter Binding are sourced from **PlantTFDB**, **JASPAR Core**, **JASPAR Unvalidated**, and **CIS-BP**. Rice and homologous TF binding motifs from PlantTFDB, JASPAR, and CIS-BP were obtained. Motifs were associated with loci non-exclusively. Gene promoters (2000 bp upstream of start codon) were extracted using **bedtools**. Promoters were scanned for cis-binding sites using **FIMO** (MEME Suite). This identified regulator-regulated gene pairs within GRNs.
-
-</details>
-
-<details><summary><b>Functional Clusters</b></summary>
-
-Community detection and Over-Representation Analysis (ORA) are integrated directly into Rice2Net's Node.js backend (`server/community_discovery.js`) using established open-source algorithms and statistical primitives:
-
-* **Community Detection (Infomap):** Powered by the official MapEquation C++ **Infomap** engine compiled to WebAssembly via [**`@mapequation/infomap`**](https://github.com/mapequation/infomap) (`@mapequation/infomap/node`), running deterministic two-level undirected flow partitioning (`--two-level --flow-model undirected --seed 42`) with configurable `--markov-time`.
-* **Over-Representation Analysis (ORA):** Implements the standard one-sided upper-tail **Hypergeometric test** (equivalent to Fisher's exact test, following the statistical conventions of **g:Profiler**, **clusterProfiler**, and **GOATOOLS**):
-  * Exact upper-tail probabilities are computed by summing the Hypergeometric PMF from $k$ to $\min(M, n)$ using [**`@stdlib/stats-base-dists-hypergeometric-pmf`**](https://github.com/stdlib-js/stats-base-dists-hypergeometric-pmf) (avoiding floating-point cancellation at extreme p-values).
-  * Multiple-testing correction applies per-namespace **Benjamini–Hochberg (BH) FDR** via [**`@stdlib/stats-padjust`**](https://github.com/stdlib-js/stats-padjust) (matching R's `p.adjust(..., method="BH")`) across all candidate terms ($2 \le M < N$) in each annotation source (`GO:BP`, `GO:MF`, `GO:CC`, `MapMan`, `KEGG`).
-  * **Ontology Hierarchy Propagation:** Gene Ontology annotations are propagated up the GO DAG (`IS_A` and `PART_OF` edges sourced from the official Gene Ontology [`go-basic.obo`](https://current.geneontology.org/ontology/go-basic.obo) and stored directly in Neo4j) following the true-path rule; MapMan annotations traverse existing `SUBCATEGORY_OF` edges (excluding bin `35: not assigned`).
-
-For instant startup on the global coexpression network, 14 curated functional clusters (`Markov Time = 1`, global-network annotated background at `z ≥ 1.0`, `FDR ≤ 0.05`, spanning `19,547` genes and `2,270` precomputed `ENRICHED_IN` ORA associations) are stored directly in Neo4j:
 
 | Cluster | Assigned Genes | Significant ORA Terms |
 | --- | ---: | ---: |
@@ -167,81 +165,39 @@ For instant startup on the global coexpression network, 14 curated functional cl
 
 </details>
 
-## Architecture
+## Desktop Architecture & Building From Source
 
-Rice2Net operates as a client-side application supported by a Node.js Express middleware server connecting to a Neo4j graph database. The application logic is segmented into domain-specific modules.
+Rice2Net Desktop wraps the shared HTML5 Canvas / vanilla JavaScript frontend (`app/`) inside a **Tauri v2** native shell (`src-tauri/`) with a zero-server **Rust + SQLite (`rusqlite`)** backend:
 
-<p align="center">
-  <img src="figures/rice2net_scheme.png" alt="Rice2Net Architecture Scheme" width="100%">
-</p>
+* **Rust Backend (`src-tauri/src/`):**
+  * `catalog.rs` — Startup-loaded 46,036-gene catalog, multi-format alias normalization, single & batch metadata hydration.
+  * `motifs.rs` — 501 motifs with PWMs, TF links, 4-source regulation checking, and single/batch promoter-binding queries.
+  * `coexpression.rs` — Optional reference network metadata, compact integer-indexed global topology (`compact-v1`), on-demand BFS subnetwork extraction, node expansion, neighbor counts, and 14 precomputed clusters + `ENRICHED_IN` terms.
+  * `ora.rs` — Exact Lanczos log-gamma upper-tail Hypergeometric PMF + per-namespace Benjamini–Hochberg FDR (`GO:BP`, `GO:MF`, `GO:CC`, `MapMan`, `KEGG`), verified to `< 1e-9` parity with Neo4j/Node.js ORA.
+  * `packs.rs` & `db.rs` — Schema v2.0.0 validation, first-launch background extraction of bundled `rice_motifs.db.gz`, streaming HTTPS pack download, offline `.db`/`.db.gz` import, hot-attach/detach, and SHA-256 verification.
+  * `io.rs` — Cross-platform Desktop-first persistent Save/Import native OS dialogs (`tauri-plugin-dialog`) and external browser links (`tauri-plugin-opener`).
+* **Frontend Desktop Layer (`app/api.js`, `app/desktop.js`, `app/sim.js`):**
+  * Auto-detects the Tauri v2 runtime (`window.__TAURI__`), runs Infomap WebAssembly (`vendor/infomap.umd.js`) for community partitioning, manages the Data Packs modal & progress toasts, and renders up to 1.55M edges smoothly via a progressive GPU-safe offscreen edge layer.
 
-<details><summary><b>Client Modules</b></summary>
+<details><summary><b>Local Development & Build Commands</b></summary>
 
-* **`globals.js`:** Initializes global states (including `CLUSTER_STATE` and `REGULATION_STATE`), feature flags, visual configuration parameters, color palettes, and random number generation functions.
-* **`api.js`:** Unified web data adapter (`window.RICE2NET_API`) centralizing backend HTTP requests (and Static Demo Mode equivalents) for lightweight network metadata, on-demand subnetwork extraction, single-node expansion and neighbor counts, batch node resolution, full global topology, clusters, metadata, source-filtered regulation/motif queries, Community Discovery, ORA, and lazy overlap-gene lookups.
-* **`data.js`:** Orchestrates lightweight empty-canvas initialization (`initEmptyApp`), Reference/Imported start menu switching (`enterEmptyCanvas`, `clearImports`, `showFullImportedNetwork`), explicit global network loading (`loadGlobalNetwork` with session caching), precomputed global cluster loading, graph adjacency caching, dynamic Z-Score edge filtering, source-filtered promoter-binding motif fetching, and on-demand metadata hydration.
-* **`core.js`:** Processes local file imports (JSON/TSV, including saved cluster restoration and automatic ORA re-analysis) and runs localized force simulation updates during node manipulation.
-* **`filter.js`:** Resolves gene identifiers (RAP, MSU, identifiers, symbols), runs subnetwork traversal and node expansion either on demand via the backend API or in memory when the global/imported network is loaded, and executes targeted graph manipulation actions (`expand`, `pop`, `contract`).
-* **`sim.js`:** Manages D3 force layout calculation, physical parameters, batched HTML5 Canvas rendering with viewport culling, and geometric drawing rules for directional edges.
-* **`graph.js`:** Implements canvas zoom and pan interactions, calculates view centering, and recalculates visual states during filtering and cluster overlays.
-* **`legends.js`:** Generates HTML legend elements and visibility toggles for node types (including two-state Shown/Hidden Rogue Gene visibility), edge types (revealing Regulation after a Promoter-Binding Motifs search), and streamlined cluster controls (header ORA report shortcut and show/hide all toggle, per-cluster color picker, click-to-open report, and visibility toggle).
-* **`analyze.js`:** Controls the **Analyze** panel workflows (**Community Discovery** Infomap + ORA with global-network [resolved server-side when the global network is not loaded], rice-genome, or custom backgrounds, imported-cluster ORA re-analysis, interactive multi-sort ORA Report modal with horizontal Fold bars, cluster renaming/merging/deletion, clickable `X`/`Y` overlap gene popups with TSV/TXT exports, and **Promoter-Binding Motifs** source-filtered search).
-* **`static_analyze.js`:** Zero-backend client-side **Infomap** WebAssembly (`vendor/infomap.umd.js`) and exact Hypergeometric/BH-FDR ORA engine providing full Community Discovery, ORA re-analysis, cluster merging, and `X`/`Y` overlap gene popups in Static Web Demo mode.
-* **`ui.js`:** Bootstraps the empty-canvas app, manages exclusive sidebar tab opening from the start menu, updates visible node/edge/target counters, initializes Web Demo UI indicators, and manages floating hover descriptions (`data-tooltip`) across all interactive UI controls.
-* **`kegg.js`:** Formats external database queries and renders pathway map iframes.
-* **`controls.js`:** Manages user input parameters, **Clear Canvas** state resets, dynamic debounced Z-Score threshold sliders (initialized from `/api/network/meta` and auto-hidden when absent), and visual theme toggles (preserving custom cluster colors).
-* **`exporters.js`:** Compiles exportable PNG images, Edges TSV, Layout JSON, Genes TSV (including active cluster assignments, colors, names, and ORA p-value threshold), and Promoter-Binding Events TSV tables including motif PWMs (both bulk across all visible regulation edges and individual per-edge downloads).
-* **`interactions.js`:** Processes mouse events, manages coordinate mapping, displays tooltips (including edge signs), renders node/edge detail panels (including cluster ORA shortcuts, ORA-styled source-filtered motif tables with SVG sequence logos computed from `Motif.pwm`, enlarged logo/PWM download modal, and per-edge promoter-binding TSV downloads), and triggers context menus.
+```bash
+# 1. Install JS dependencies (includes @tauri-apps/cli)
+npm install
 
-</details>
+# 2. Export SQLite packs from a running Neo4j instance (or place prebuilt packs into desktop_data/)
+python3 tools/export_neo4j_to_sqlite.py --output-dir desktop_data --compress
 
-<details><summary><b>Server Communication</b></summary>
+# 3. Verify 100% Neo4j == SQLite parity (optional)
+python3 tools/verify_sqlite_parity.py --sqlite-dir desktop_data
 
-The application retrieves graph data and runs analyses using asynchronous HTTP requests routed through `app/api.js` to Express middleware endpoints (`server/server.js` and `server/community_discovery.js`).
+# 4. Run Rust backend integration tests
+cargo test --manifest-path src-tauri/Cargo.toml -- --nocapture
 
-* **Lightweight Startup & On-Demand Global Load:** Upon application load, the client calls only `GET /api/network/meta` to retrieve cached Z-Score bounds and gene/edge counts for the empty-canvas start menu. When the user clicks **Show Global Network**, the client calls `GET /api/network/init` to stream all nodes and signed coexpression edges (`weight`, `z_score`, `sign`) in a compact gzip-compressed integer-indexed payload (`compact-v1`), alongside `GET /api/network/clusters` for the 14 precomputed global clusters and `ENRICHED_IN` ORA results.
-* **On-Demand Subnetwork Extraction, Node Expansion & Resolution:** Filtering a subnetwork without loading the global graph posts targets, `depth`, `connectNeighbors`, `prune`, and `minZ` to `POST /api/network/subnetwork` (backed by a startup-warmed multi-format gene alias catalog and returning gzipped `compact-v1` payloads). Select-mode right-clicks check expand availability via `GET /api/network/node/:id/neighbor-count?minZ=...`, expanding a node queries `POST /api/network/expand`, and custom file imports hydrate node types/aliases via `POST /api/network/nodes/resolve`.
-* **Community Discovery & ORA:** Clicking **GO** in *Analyze → Community Discovery* sends visible nodes/edges and parameters to `POST /api/analyze/community-discovery` (running `@mapequation/infomap` + exact Hypergeometric/BH-FDR ORA against a cached Neo4j annotation index with GO DAG propagation, resolving global-network backgrounds server-side at `zScoreThreshold` when the global graph is not loaded in memory). Re-importing files with saved clusters or merging clusters invokes `POST /api/analyze/ora` (ORA-only), and clicking `X` or `Y` overlap counts queries `POST /api/analyze/term-genes`.
-* **Metadata Hydration:** Selecting a node queries `GET /api/network/node/:id` (and gene TSV exports batch lookups via `POST /api/network/nodes/batch`).
-* **Promoter-Binding Motifs & Regulation:** Clicking **GO** in *Analyze → Promoter-Binding Motifs* batches visible edge pairs with selected sources (`PlantTFDB`, `JASPAR Core`, `JASPAR Unvalidated`, `CIS-BP`) to `POST /api/network/edges/regulates`, filtering against the four boolean source flags on `REGULATES` relationships. Inspecting a regulatory edge queries `GET /api/network/edges/binds` (returning binding events together with `Motif.pwm` for inline SVG sequence logos and single-edge TSV download), while **Export Binding Events (.tsv)** batches all visible directed regulation edges through `POST /api/network/edges/binds` (with deduplicated `pwmsByMotif`) to compile the complete binding-events and PWM table.
-
-</details>
-
-<details><summary><b>Database Architecture</b></summary>
-
-The data is stored in a Neo4j graph database. The schema relies on a central `Gene` node. Peripheral nodes store annotation metadata, ontology hierarchies (`MapMan` `SUBCATEGORY_OF`, `GOTerm` `IS_A` and `PART_OF`), and precomputed global `Cluster` modules (`BELONGS_TO_CLUSTER` and `ENRICHED_IN`). Regulatory and coexpression networks are formed by self-referential relationships between `Gene` nodes.
-
-**Node Statistics** *(164,776 total nodes; 21,169 `Gene` nodes connected in the global coexpression network)*
-
-| Node Label | Record Count |
-| --- | ---: |
-| `Uniprot` | 102,601 |
-| `Gene` | 46,036 |
-| `MapMan` | 8,751 |
-| `GOTerm` | 6,614 |
-| `Motif` | 501 |
-| `Pathway` | 160 |
-| `TFFamily` | 99 |
-| `Cluster` | 14 |
-
-**Topology and Edge Statistics** *(23,976,141 total relationships)*
-
-| Source Node | Relationship | Target Node | Edge Count |
-| --- | --- | --- | ---: |
-| `Motif` | `BINDS` | `Gene` | 11,583,032 |
-| `Gene` | `REGULATES` | `Gene` | 10,658,049 |
-| `Gene` | `INTERACTS_WITH` | `Gene` | 1,556,409 *(1,447,263 `+`, 109,146 `-`)* |
-| `Gene` | `HAS_GO_TERM` | `GOTerm` | 57,794 |
-| `Gene` | `HAS_UNIPROT` | `Uniprot` | 49,005 |
-| `Gene` | `BELONGS_TO_CLUSTER` | `Cluster` | 19,547 |
-| `Gene` | `HAS_MAPMAN` | `MapMan` | 16,237 |
-| `Gene` | `IN_PATHWAY` | `Pathway` | 11,261 |
-| `GOTerm` | `IS_A` | `GOTerm` | 9,586 |
-| `MapMan` | `SUBCATEGORY_OF` | `MapMan` | 8,719 |
-| `Gene` | `BELONGS_TO_FAMILY` | `TFFamily` | 2,425 |
-| `Cluster` | `ENRICHED_IN` | `GOTerm` / `MapMan` / `Pathway` | 2,270 *(1,399 `GOTerm`, 780 `MapMan`, 91 `Pathway`)* |
-| `Gene` | `HAS_MOTIF` | `Motif` | 984 |
-| `GOTerm` | `PART_OF` | `GOTerm` | 823 |
+# 5. Launch desktop dev mode or build native OS installers
+npm run desktop:dev
+npm run desktop:build
+```
 
 </details>
 

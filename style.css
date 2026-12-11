@@ -2407,14 +2407,15 @@ body.desktop-mode #btn-desktop-packs {
     gap: 8px;
     width: 100%;
     margin-bottom: 8px;
-    background: var(--btn-bg, #2a2e38);
-    color: var(--text-primary, #e6e8ec);
-    border: 1px solid var(--border-subtle, #3a404d);
+    background: var(--btn-about-bg);
+    color: var(--btn-about-text);
+    border: 1px solid var(--btn-about-border);
 }
 
 body.desktop-mode #btn-desktop-packs:hover {
-    background: var(--btn-hover-bg, #343946);
-    border-color: var(--accent, #4db8ff);
+    background: var(--btn-about-hover);
+    color: var(--text-heading);
+    border-color: var(--accent);
 }
 
 .empty-desktop-packs-bar {
@@ -2494,9 +2495,9 @@ body.desktop-mode #homepage-overlay {
     transform: translate(-50%, -50%);
     width: min(640px, 92vw);
     max-height: 84vh;
-    background: var(--panel-bg, #1f232b);
-    color: var(--text-primary, #f0f2f5);
-    border: 1px solid var(--border-subtle, #383e4b);
+    background: var(--bg-surface-solid);
+    color: var(--text-primary);
+    border: 1px solid var(--border-strong);
     border-radius: 12px;
     box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
     z-index: 9501;

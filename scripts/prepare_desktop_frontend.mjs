@@ -122,11 +122,14 @@ for rel, max_w, max_h in targets:
         im.save(p, format="PNG", optimize=True)
         print(f"[desktop:stage] Optimized {rel}: {w}x{h} -> {im.size[0]}x{im.size[1]} ({os.path.getsize(p)/1024:.0f} KB)")
 `;
-const pyRes = spawnSync("python3", ["-c", pyOptimizeScript, outDir], {
-  encoding: "utf8",
-});
-if (pyRes.status === 0 && pyRes.stdout) {
-  process.stdout.write(pyRes.stdout);
+for (const pyBin of ["python3", "python"]) {
+  const pyRes = spawnSync(pyBin, ["-c", pyOptimizeScript, outDir], {
+    encoding: "utf8",
+  });
+  if (pyRes.status === 0 && pyRes.stdout) {
+    process.stdout.write(pyRes.stdout);
+    break;
+  }
 }
 
 const mb = (dirSizeBytes(outDir) / (1024 * 1024)).toFixed(2);

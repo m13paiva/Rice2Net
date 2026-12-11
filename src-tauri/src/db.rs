@@ -10,9 +10,11 @@ use std::sync::{Arc, Mutex, OnceLock, RwLock};
 pub const REQUIRED_SCHEMA_VERSION: &str = "2.0.0";
 
 /// Default GitHub Releases base URL for optional data pack downloads.
-/// Can be overridden via `download_url` inside `packs-manifest.json` or an explicit URL.
+/// Temporarily pinned to `v2.1.0dev` for pre-release testing with colleagues;
+/// switch back to `.../releases/latest/download` for the final production release.
+/// Can also be overridden via `RICE2NET_PACK_BASE_URL` or `download_url` in `packs-manifest.json`.
 pub const DEFAULT_PACK_BASE_URL: &str =
-    "https://github.com/m13paiva/Rice2Net/releases/latest/download";
+    "https://github.com/m13paiva/Rice2Net/releases/download/v2.1.0dev";
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct PackManifestEntry {

@@ -450,6 +450,10 @@ body.light-mode .homepage-wrapper .hp-figure-img {
 .homepage-wrapper .footer-logos img:nth-child(4) { height: 80px; width: auto; }
 
 /* --- Desktop-mode Adaptive Homepage & Fast WebView Compositing --- */
+body:not(.desktop-mode) .homepage-wrapper [data-hp-coexp="missing"] {
+    display: none !important;
+}
+
 .homepage-wrapper [data-hp-only="desktop"] {
     display: none;
 }
