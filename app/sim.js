@@ -237,7 +237,12 @@ window.draw = function () {
   if (!simplify) {
     const edgeW = parseFloat(document.getElementById("viz-edge-width").value);
     const edgeA = parseFloat(document.getElementById("viz-edge-alpha").value);
-    const finalAlpha = THEME === "light" ? Math.min(1.0, edgeA * 2.0) : edgeA;
+    const finalAlpha =
+      THEME === "light"
+        ? isHeavy
+          ? Math.min(0.45, edgeA * 0.7)
+          : Math.min(0.9, edgeA * 1.4)
+        : edgeA;
     const isRegActive = window.isRegulationActive
       ? window.isRegulationActive()
       : (VISIBILITY_STATE.EdgeBoth ?? 0) > 0;

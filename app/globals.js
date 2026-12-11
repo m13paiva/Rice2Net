@@ -23,7 +23,14 @@ function random() {
 }
 
 /** Global Application Theme & Performance Limits */
-let THEME = "dark";
+let THEME =
+  (typeof window !== "undefined" && window.__INITIAL_THEME__) ||
+  (typeof window !== "undefined" && typeof window.detectSystemTheme === "function"
+    ? window.detectSystemTheme()
+    : "dark");
+if (typeof window !== "undefined" && typeof window.applyThemeClasses === "function") {
+  window.applyThemeClasses(THEME);
+}
 const PERFORMANCE_LIMIT = 5000;
 const PERFORMANCE_LIMIT_EDGES = 40000;
 
@@ -34,6 +41,10 @@ let HOVERED_EDGE = null;
 
 /** Primary Raw Network Topology Storage */
 let RAW_DATA = { nodes: [], links: [], adjacency: new Map() };
+window.HAS_LOADED_NETWORK = false;
+window.IS_GLOBAL_LOADED = false;
+window.NETWORK_META = null;
+window.__NODE_NEIGHBOR_COUNT_CACHE__ = new Map();
 
 /** Functional Cluster Annotations State (populated on global init, Community Discovery, or import) */
 window.CLUSTERS_ENABLED = true;
@@ -200,54 +211,205 @@ window.processClusterDirectory = function (fileList) {
   }
 };
 
-/** Dark Theme Color Palette Definition */
+/** Dark Theme Color Palette Definition (high-contrast on #1a1a1a) */
 const DARK_PALETTE = {
-  EdgeRGB: "200, 200, 200",
+  EdgeRGB: "200, 205, 214",
   Transparent: "rgba(0,0,0,0)",
-  TF: "#FF0000",
-  Predicted: "#FFD700",
+  TF: "#FF3B30",
+  Predicted: "#FFD60A",
   Green: "#32CD32",
-  Gene: "#00ffff",
-  AnnotatedGene: "#1E6FB8",
+  Gene: "#00FFFF",
+  AnnotatedGene: "#3B9EFF",
   Clusters: [
-    "#FF3B30", // Vibrant Red
-    "#00FF40", // Neon Green
-    "#1E90FF", // Dodger Blue
-    "#FFD700", // Gold/Yellow
-    "#FF00FF", // Magenta
-    "#00FFFF", // Cyan
-    "#FF8C00", // Dark Orange
-    "#B026FF", // Neon Purple
-    "#ADFF2F", // Green-Yellow / Chartreuse
+    "#FF453A", // Vibrant Red
+    "#2EE86C", // Neon Green
+    "#3B9EFF", // Bright Blue
+    "#FFD60A", // Gold/Yellow
+    "#FF4FD8", // Bright Magenta
+    "#00E5FF", // Cyan
+    "#FF9F0A", // Vivid Orange
+    "#BF5AF2", // Bright Purple
+    "#A8E61D", // Chartreuse
     "#FF69B4", // Hot Pink
-    "#00FA9A", // Medium Spring Green
-    "#BCAADB", // Soft Lilac/Periwinkle
+    "#00FA9A", // Spring Green
+    "#B8A9F5", // Soft Periwinkle
   ],
 };
 
-/** Light Theme Color Palette Definition */
+/** Light Theme Color Palette Definition (WCAG >= 4.2:1 contrast on #ffffff) */
 const LIGHT_PALETTE = {
-  EdgeRGB: "40, 40, 40",
+  EdgeRGB: "95, 105, 120",
   Transparent: "rgba(0,0,0,0)",
-  TF: "#CC0000",
-  Predicted: "#D69E00",
-  Green: "#32CD32",
-  Gene: "#008080",
-  AnnotatedGene: "#0b4a87",
+  TF: "#C62828",
+  Predicted: "#B4690E",
+  Green: "#15803D",
+  Gene: "#00796B",
+  AnnotatedGene: "#1D4ED8",
   Clusters: [
-    "#E6194B", // Punchy Red
-    "#3CB44B", // Punchy Green
-    "#4363D8", // Royal Blue
-    "#F58231", // Bright Orange
-    "#911EB4", // Deep Purple
-    "#F032E6", // Bright Magenta
-    "#00BFFF", // Deep Sky Blue
-    "#E5A800", // Goldenrod
-    "#8CB302", // Apple Green / Olive
-    "#008080", // Raspberry Pink
-    "#D81B60", // Teal
-    "#4B0082", // Indigo
+    "#C81E3A", // Crimson Red (matches Dark #1 Red)
+    "#1B7F3A", // Forest Emerald (matches Dark #2 Green)
+    "#1D4ED8", // Royal Blue (matches Dark #3 Blue)
+    "#9A6700", // Deep Ochre (matches Dark #4 Gold)
+    "#B81D8C", // Deep Magenta (matches Dark #5 Magenta)
+    "#0369A1", // Ocean Cyan (matches Dark #6 Cyan)
+    "#C2410C", // Burnt Orange (matches Dark #7 Orange)
+    "#7E22CE", // Deep Purple (matches Dark #8 Purple)
+    "#4D7C0F", // Olive Green (matches Dark #9 Chartreuse)
+    "#BE185D", // Raspberry Pink (matches Dark #10 Hot Pink)
+    "#0F766E", // Deep Teal (matches Dark #11 Spring Green)
+    "#4338CA", // Indigo (matches Dark #12 Periwinkle)
   ],
+};
+
+/**
+ * Adapts an arbitrary hex color to guarantee strong visual contrast against
+ * either the dark canvas (#1a1a1a) or light canvas (#ffffff), preserving its hue.
+ * @param {string} hexColor - Input color (#RGB or #RRGGBB).
+ * @param {"dark"|"light"} [theme=THEME] - Target canvas theme.
+ * @returns {string} Adapted #RRGGBB hex color.
+ */
+window.adaptColorForTheme = function (hexColor, theme = THEME) {
+  if (!hexColor || typeof hexColor !== "string") return hexColor;
+  const cleaned = hexColor.trim();
+  let hex = cleaned.startsWith("#") ? cleaned.slice(1) : cleaned;
+  if (hex.length === 3) {
+    hex = hex[0] + hex[0] + hex[1] + hex[1] + hex[2] + hex[2];
+  }
+  if (!/^[0-9a-fA-F]{6}$/.test(hex)) return cleaned;
+
+  const r0 = parseInt(hex.slice(0, 2), 16);
+  const g0 = parseInt(hex.slice(2, 4), 16);
+  const b0 = parseInt(hex.slice(4, 6), 16);
+
+  const relLuminance = (r, g, b) => {
+    const toLin = (c) => {
+      const s = c / 255;
+      return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * toLin(r) + 0.7152 * toLin(g) + 0.0722 * toLin(b);
+  };
+
+  const rgbToHsl = (r, g, b) => {
+    r /= 255;
+    g /= 255;
+    b /= 255;
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const l = (max + min) / 2;
+    let h = 0;
+    let s = 0;
+    if (max !== min) {
+      const d = max - min;
+      s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+      switch (max) {
+        case r:
+          h = (g - b) / d + (g < b ? 6 : 0);
+          break;
+        case g:
+          h = (b - r) / d + 2;
+          break;
+        case b:
+          h = (r - g) / d + 4;
+          break;
+      }
+      h /= 6;
+    }
+    return [h * 360, s, l];
+  };
+
+  const hslToRgb = (h, s, l) => {
+    const k = (n) => (n + h / 30) % 12;
+    const a = s * Math.min(l, 1 - l);
+    const f = (n) =>
+      l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+    return [
+      Math.round(f(0) * 255),
+      Math.round(f(8) * 255),
+      Math.round(f(4) * 255),
+    ];
+  };
+
+  const toHexStr = (r, g, b) =>
+    "#" +
+    [r, g, b]
+      .map((v) => Math.max(0, Math.min(255, v)).toString(16).padStart(2, "0"))
+      .join("")
+      .toUpperCase();
+
+  const curL = relLuminance(r0, g0, b0);
+
+  if (theme === "light") {
+    // Ensure WCAG relative luminance <= 0.20 (contrast >= 4.2:1 on #ffffff)
+    const maxLightLum = 0.2;
+    if (curL <= maxLightLum) return "#" + hex.toUpperCase();
+    const [h, s0, l0] = rgbToHsl(r0, g0, b0);
+    const s = s0 > 0.15 ? Math.min(1, Math.max(s0, 0.72)) : s0;
+    let lo = 0.05;
+    let hi = l0;
+    let bestRgb = [r0, g0, b0];
+    for (let i = 0; i < 18; i++) {
+      const mid = (lo + hi) / 2;
+      const rgb = hslToRgb(h, s, mid);
+      const lum = relLuminance(rgb[0], rgb[1], rgb[2]);
+      if (lum > maxLightLum) {
+        hi = mid;
+      } else {
+        bestRgb = rgb;
+        lo = mid;
+      }
+    }
+    return toHexStr(bestRgb[0], bestRgb[1], bestRgb[2]);
+  }
+
+  // Dark canvas (#1a1a1a): ensure relative luminance >= 0.20 (contrast >= 4.15:1)
+  const minDarkLum = 0.2;
+  if (curL >= minDarkLum) return "#" + hex.toUpperCase();
+  const [h, s0, l0] = rgbToHsl(r0, g0, b0);
+  const s = s0 > 0.12 ? Math.min(0.92, Math.max(s0, 0.58)) : s0;
+  let lo = l0;
+  let hi = 0.88;
+  let bestRgb = [r0, g0, b0];
+  for (let i = 0; i < 18; i++) {
+    const mid = (lo + hi) / 2;
+    const rgb = hslToRgb(h, s, mid);
+    const lum = relLuminance(rgb[0], rgb[1], rgb[2]);
+    if (lum < minDarkLum) {
+      lo = mid;
+    } else {
+      bestRgb = rgb;
+      hi = mid;
+    }
+  }
+  return toHexStr(bestRgb[0], bestRgb[1], bestRgb[2]);
+};
+
+/**
+ * Resolves a cluster's active display hex color for the requested theme.
+ * @param {Object|null} cluster - Cluster entry object.
+ * @param {number} [index=0] - Cluster index fallback.
+ * @param {"dark"|"light"} [theme=THEME] - Target theme.
+ * @returns {string} Hex color string (#RRGGBB).
+ */
+window.resolveClusterColorForTheme = function (cluster, index = 0, theme = THEME) {
+  const palette = (theme === "light" ? LIGHT_PALETTE : DARK_PALETTE).Clusters;
+  if (cluster && cluster.userPickedColor && cluster.baseColor) {
+    if (cluster.pickedInTheme === theme) return cluster.baseColor;
+    return window.adaptColorForTheme(cluster.baseColor, theme);
+  }
+  if (cluster && cluster.baseColor) {
+    return window.adaptColorForTheme(cluster.baseColor, theme);
+  }
+  if (index < palette.length) {
+    return palette[index];
+  }
+  const hue = Math.round(((index * 137.508) + 25) % 360);
+  const s = 0.78;
+  const l = theme === "light" ? 0.36 : 0.58;
+  const k = (n) => (n + hue / 30) % 12;
+  const a = s * Math.min(l, 1 - l);
+  const f = (n) => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+  const hx = (x) => Math.round(x * 255).toString(16).padStart(2, "0");
+  return window.adaptColorForTheme(`#${hx(f(0))}${hx(f(8))}${hx(f(4))}`.toUpperCase(), theme);
 };
 
 /** Master Application Visual & Physics Configuration */
@@ -427,7 +589,7 @@ function resize() {
   height = window.innerHeight;
   canvas.width = width;
   canvas.height = height;
-  if (nodes.length > 0 && typeof window.draw === "function")
+  if (typeof window.draw === "function")
     requestAnimationFrame(window.draw);
 }
 window.addEventListener("resize", resize);

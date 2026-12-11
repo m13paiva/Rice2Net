@@ -550,6 +550,10 @@ window.exportGenesTSV = async function () {
  * Generates a high-resolution PNG image export of the current canvas view and legend overlay.
  */
 window.exportPNG = function () {
+  if (!nodes || nodes.length === 0) {
+    alert("No visible nodes to export.");
+    return;
+  }
   const loader = document.getElementById("loader");
   const loaderText = document.getElementById("loader-text");
   const progressBar = document.getElementById("progress-bar");
@@ -707,7 +711,13 @@ window.exportPNG = function () {
 
       const edgeW = parseFloat(document.getElementById("viz-edge-width")?.value) || 0.3;
       const edgeA = parseFloat(document.getElementById("viz-edge-alpha")?.value) || 0.5;
-      const finalAlpha = THEME === "light" ? Math.min(1.0, edgeA * 2.0) : edgeA;
+      const isHeavyExport = typeof window.isHeavyGraph === "function" && window.isHeavyGraph();
+      const finalAlpha =
+        THEME === "light"
+          ? isHeavyExport
+            ? Math.min(0.45, edgeA * 0.7)
+            : Math.min(0.9, edgeA * 1.4)
+          : edgeA;
 
       const isRegActive = window.isRegulationActive ? window.isRegulationActive() : (VISIBILITY_STATE.EdgeBoth ?? 0) > 0;
       const normalAlpha = isRegActive ? finalAlpha * 0.4 : finalAlpha;

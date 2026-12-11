@@ -4,6 +4,50 @@ All notable changes to Rice2Net are listed here.
 
 ---
 
+## [2.1.0]
+
+### Added
+- **Empty-Canvas Start Menu & Theme-Aware Logos (`index.html`, `style.css`, `app/data.js`, `app/ui.js`, `figures/rice2net_logo_dark.png`, `figures/rice2net_logo_light.png`):**
+  - Replaced heavy automatic global-network loading on startup (`1,556,409` edges) with an instant empty-canvas start screen displaying transparent dark/light Rice2Net logos (preserving all rice grains inside the bowl "c"), live database readiness stats (`GET /api/network/meta`), drag-and-drop import support, and three start actions: **Show Global Network**, **Filter Subnetwork**, and **Import Network**.
+  - Added a dedicated **Imported Network Start Menu** shown when clearing the canvas while working with an imported network (`Imported network ready · X connected genes · Y edges`), replacing **Import Network** with **Clear Imports** (*Return to reference database*) and scoping **Show Global Network** / **Filter Subnetwork** to the active imported dataset.
+  - Clicking **Filter Subnetwork** or **Import Network** from the start menu closes all other open Control Panel sections before expanding and focusing only the target tab.
+- **On-Demand Database Query Endpoints & Cached Server Gene Catalog (`server/server.js`, `server/community_discovery.js`, `app/api.js`):**
+  - Added a lazily cached, startup-warmed server-side gene alias catalog (`46,036` genes resolving RAP gene/transcript IDs, MSU IDs with/without `LOC_` and isoforms, symbols, identifiers, and `tf_id`).
+  - Added `GET /api/network/meta` (cached Z-Score bounds and gene/edge summary counts), `POST /api/network/subnetwork` (gzipped `compact-v1` target-centered BFS extraction with `depth`, `connectNeighbors`, `prune`, `minZ`, and rogue target preservation), `POST /api/network/expand` (1st-degree neighbor and optional cross-edge expansion at `minZ`), `GET /api/network/node/:id/neighbor-count` (indexed expand-availability check for the Select-mode context menu), and `POST /api/network/nodes/resolve` (batch lightweight node type/alias hydration for custom imports without loading the global network).
+  - Extended `POST /api/analyze/community-discovery`, `POST /api/analyze/ora`, and `POST /api/analyze/term-genes` with cached server-side global-network background resolution (`zScoreThreshold`), ensuring **All genes in global network** ORA works accurately even when the global network has not been loaded client-side.
+  - Implemented matching Static Web Demo support for all new `RICE2NET_API` adapter methods in `app/api.js`.
+- **Top-Left "Clear Canvas" Button (`index.html`, `style.css`, `app/controls.js`):**
+  - Replaced the **Clear Targets** button inside Target Explorer with a **Clear Canvas** button positioned immediately to the right of the Pan/Select/Auto-Fit toolbar (`#canvas-top-left`).
+- **System Theme Auto-Detection & Full-App / Homepage Dark & Light Mode (`index.html`, `style.css`, `homepage.html`, `homepage_styles.css`, `app/globals.js`, `app/controls.js`):**
+  - Added synchronous `<head>` detection of the user's system/browser color scheme (`window.matchMedia("(prefers-color-scheme: light)")`) before first paint (preventing theme flicker) and subscribed to live OS/browser theme changes unless manually overridden in-session.
+  - Added full Dark/Light theming to both the embedded homepage overlay (`#homepage-overlay`) and standalone `homepage.html`, including a synced hero theme toggle pill (`#homepage-theme-toggle`), dark/light hero logo swapping (`rice2net_logo_dark.png` / `rice2net_logo_light.png`), inverted/screen-blended hero network backdrop in Dark Mode, white-framed scientific figures (`db_structure.svg` and plots), and a high-contrast light surface framing all 4 institution footer logos in Dark Mode.
+  - Added `adaptColorForTheme()` and `resolveClusterColorForTheme()` in `app/globals.js` to adapt arbitrary cluster colors (all 14 Neo4j curated global clusters, Infomap discovered clusters, and imported clusters) to maintain WCAG-level contrast (`≥ 4.2:1`) on both `#1a1a1a` (dark) and `#ffffff` (light) canvases while preserving hues and honoring user-picked colors in the theme they were selected in.
+
+### Changed
+- **On-Demand Subnetwork Filtering, Node Expansion & Non-Blocking Exit Flows (`app/filter.js`, `app/interactions.js`, `app/data.js`, `app/core.js`, `app/analyze.js`, `app/controls.js`):**
+  - Collapsed **Target Explorer** by default on startup, with **Z-Score Threshold** bounds initialized immediately from `GET /api/network/meta`.
+  - Switched `runFilter()`, `expandNode()`, Select-mode context-menu expand checks, and custom-import `hydrateMetadata()` to query the backend on demand when the global network is not loaded in memory (while preserving instant client-side execution once the global or an imported network is loaded).
+  - Updated **Clear Canvas**, **Clear Imports** / import `✕` close actions, legacy `resetToFull()`, and popping the final remaining node (`popNode()`) to return immediately to the Reference Database or Imported Network start menu instead of forcing a heavy global-network reload; clicking **Show Global Network** again restores from the in-memory session cache when already fetched.
+- **Complete Theme Token Overhaul, Node/Edge Palettes & Frosted Floating Panels (`style.css`, `app/globals.js`, `app/sim.js`, `app/exporters.js`, `app/data.js`, `app/analyze.js`, `app/filter.js`, `app/interactions.js`, `app/kegg.js`, `app/legends.js`, `app/controls.js`):**
+  - Replaced hardcoded dark UI styles with a unified CSS custom-property token system (`:root` dark + `:root.light-mode, body.light-mode` light, including native `color-scheme`) across the Control Panel sidebar, toolbar, Clear Canvas button, context menu, loader, drag-and-drop overlay, tooltips, Web Demo badge/notice, Node/Edge Details modals, ORA Report modal, stacked gene-list popup, and enlarged Motif Sequence Logo modal.
+  - Replaced hardcoded dark inline styles across Node Details (`CONNECTIONS`, `GO TERMS`, `MAPMAN ANNOTATIONS`, `KEGG PATHWAYS`, `UNIPROT ENTRIES`), Edge Details (`TF-Promoter Binding Events` and theme-reactive SVG motif logo axes), ORA notices/links, Z-Score controls, and legends so all text, icons, links, and trees remain clearly readable in both themes.
+  - Refined `DARK_PALETTE` and `LIGHT_PALETTE` node colors (`TF`, `Predicted`, `Target`, `AnnotatedGene`, `Gene`) and 1-to-1 hue-aligned 12-color cluster palettes, tuned Light Mode heavy-graph edge rendering (`sim.js`, `exporters.js`) to a lighter silver-grey mesh, and added frosted card backdrops to `#stats` and `#legend` so legends remain legible even over the 1.55M-edge Global Network.
+- **Sidebar About Button Logo (`index.html`, `style.css`):**
+  - Replaced the written `"Rice2Net"` text in the bottom sidebar **About** button with the transparent Rice2Net logo (automatically swapping between dark and light variants with the active theme).
+- **Documentation (`README.md`, `homepage.html`):**
+  - Updated *Usage*, *Target Explorer*, *Import*, *Client Modules*, and *Server Communication* sections to document the v2.1.0 empty-canvas startup, **Clear Canvas** / **Clear Imports** workflow, and on-demand API endpoints.
+
+### Fixed
+- **Body Class Preservation, Subnetwork Regulation Persistence & Empty-State Guards (`app/graph.js`, `app/data.js`, `app/core.js`, `app/exporters.js`, `app/controls.js`, `style.css`):**
+  - Updated `setMode()` in `app/graph.js` to toggle `mode-pan` / `mode-select` via `classList` so switching modes never clears `light-mode`, `empty-canvas`, `hide-clusters`, or `is-loading`.
+  - Mirrored regulatory annotations onto `RAW_DATA.workingLinks` in `fetchRegulationEdges()` so adjusting the Z-Score slider on an on-demand subnetwork preserves directional regulation edges.
+  - Lazily initialized the D3 simulation in `runLocalPhysics()` for non-heavy graphs, guarded `exportPNG()` and `recalculateStatic()` when the canvas is empty, and added right padding to `.detail-title` so wide Edge Details headers never overlap `#detail-close`.
+- **Single-Click "Go to App" Entry from Root & Standalone Homepage (`homepage.html`, `deploy/rice2net.conf`):**
+  - Updated standalone `homepage.html` so clicking **Go to App** sets `sessionStorage.skipHomepage = "true"` before navigating to `index.html`, preventing `index.html` from immediately re-displaying the homepage overlay and requiring a second click.
+  - Updated Nginx root routing in `deploy/rice2net.conf` to serve `index.html` first at `/` (matching local and GitHub Pages hosting so **Go to App** enters the app on the first click without reloading).
+
+---
+
 ## [2.0.4]
 
 ### Added

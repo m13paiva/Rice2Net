@@ -285,6 +285,8 @@ window.selectNode = function (id, fallbackInfo = null) {
  * Closes active detail modal boxes and overlays.
  */
 window.closeDetails = function () {
+  SELECTED_NODE = null;
+  ACTIVE_EDGE_DETAILS = null;
   if (typeof window.closeMotifLogoModal === "function") {
     window.closeMotifLogoModal();
   }
@@ -436,17 +438,21 @@ function buildMotifLogoSvg(matrix, options = {}) {
   }
 
   // Subtle 1-bit & 2-bit horizontal reference lines + axes
+  const gridAttr = standalone ? `stroke="${gridColor}"` : `class="motif-grid" stroke="${gridColor}"`;
+  const axisAttr = standalone ? `stroke="${axisColor}"` : `class="motif-axis" stroke="${axisColor}"`;
+  const labelAttr = standalone ? `fill="${labelColor}"` : `class="motif-label" fill="${labelColor}"`;
+
   parts.push(
-    `<line x1="${padLeft}" y1="${padTop}" x2="${padLeft + len * colW}" y2="${padTop}" stroke="${gridColor}" stroke-width="0.75" stroke-dasharray="2,2"/>`
+    `<line x1="${padLeft}" y1="${padTop}" x2="${padLeft + len * colW}" y2="${padTop}" ${gridAttr} stroke-width="0.75" stroke-dasharray="2,2"/>`
   );
   parts.push(
-    `<line x1="${padLeft}" y1="${midY}" x2="${padLeft + len * colW}" y2="${midY}" stroke="${gridColor}" stroke-width="0.75" stroke-dasharray="2,2"/>`
+    `<line x1="${padLeft}" y1="${midY}" x2="${padLeft + len * colW}" y2="${midY}" ${gridAttr} stroke-width="0.75" stroke-dasharray="2,2"/>`
   );
   parts.push(
-    `<line x1="${padLeft - 1}" y1="${padTop}" x2="${padLeft - 1}" y2="${baseY}" stroke="${axisColor}" stroke-width="1"/>`
+    `<line x1="${padLeft - 1}" y1="${padTop}" x2="${padLeft - 1}" y2="${baseY}" ${axisAttr} stroke-width="1"/>`
   );
   parts.push(
-    `<line x1="${padLeft - 1}" y1="${baseY}" x2="${padLeft + len * colW}" y2="${baseY}" stroke="${axisColor}" stroke-width="1"/>`
+    `<line x1="${padLeft - 1}" y1="${baseY}" x2="${padLeft + len * colW}" y2="${baseY}" ${axisAttr} stroke-width="1"/>`
   );
 
   // Y-axis ticks & labels (0, 1, 2 bits)
@@ -463,17 +469,17 @@ function buildMotifLogoSvg(matrix, options = {}) {
       ];
   yTicks.forEach((tk) => {
     parts.push(
-      `<line x1="${padLeft - 4}" y1="${tk.y}" x2="${padLeft - 1}" y2="${tk.y}" stroke="${axisColor}" stroke-width="1"/>`
+      `<line x1="${padLeft - 4}" y1="${tk.y}" x2="${padLeft - 1}" y2="${tk.y}" ${axisAttr} stroke-width="1"/>`
     );
     parts.push(
-      `<text x="${padLeft - 6}" y="${tk.y + (large ? 3.5 : 2.5)}" text-anchor="end" font-size="${yFontSize}" font-family="sans-serif" fill="${labelColor}">${tk.val}</text>`
+      `<text x="${padLeft - 6}" y="${tk.y + (large ? 3.5 : 2.5)}" text-anchor="end" font-size="${yFontSize}" font-family="sans-serif" ${labelAttr}>${tk.val}</text>`
     );
   });
 
   if (large) {
     const labelY = padTop + plotH / 2;
     parts.push(
-      `<text x="11" y="${labelY}" text-anchor="middle" font-size="10.5" font-weight="600" font-family="sans-serif" fill="${labelColor}" transform="rotate(-90 11 ${labelY})">Bits</text>`
+      `<text x="11" y="${labelY}" text-anchor="middle" font-size="10.5" font-weight="600" font-family="sans-serif" ${labelAttr} transform="rotate(-90 11 ${labelY})">Bits</text>`
     );
   }
 
@@ -535,7 +541,7 @@ function buildMotifLogoSvg(matrix, options = {}) {
     if (showLabel) {
       const cx = x + colW / 2;
       parts.push(
-        `<text x="${cx.toFixed(2)}" y="${baseY + (large ? 14 : 9)}" text-anchor="middle" font-size="${xFontSize}" font-family="monospace" fill="${labelColor}">${posNum}</text>`
+        `<text x="${cx.toFixed(2)}" y="${baseY + (large ? 14 : 9)}" text-anchor="middle" font-size="${xFontSize}" font-family="monospace" ${labelAttr}>${posNum}</text>`
       );
     }
   }
@@ -649,6 +655,45 @@ document.addEventListener("keydown", (e) => {
 });
 
 let edgeDetailsRequestSeq = 0;
+let ACTIVE_EDGE_DETAILS = null;
+
+function buildEdgeHeaderHtml(sourceObj, targetObj, isThisRegActive) {
+  const getIconHtml = (n) => {
+    const bg = n.hollow ? "transparent" : n.fillColor || n.color;
+    const border = n.strokeColor || n.color || "currentColor";
+    let style = `display:inline-block; width:12px; height:12px; background-color:${bg}; border: 2px ${n.dashed ? "dashed" : "solid"} ${border}; vertical-align:middle;`;
+    if (n.shape === "diamond") style += ` transform: rotate(45deg); margin: 0 4px;`;
+    else style += ` border-radius:50%; margin: 0 4px;`;
+    return `<div style="${style}"></div>`;
+  };
+
+  let directionMarker = `
+    <svg width="60" height="12" style="vertical-align: middle; margin: 0 5px; color: var(--text-subtle);">
+      <line x1="0" y1="6" x2="60" y2="6" stroke="currentColor" stroke-width="2"/>
+    </svg>
+  `;
+
+  if (isThisRegActive) {
+    directionMarker = `
+      <svg width="60" height="12" style="vertical-align: middle; margin: 0 5px; color: var(--text-subtle);">
+        <defs>
+          <marker id="detail-arrowhead" markerWidth="6" markerHeight="4" refX="5" refY="2" orient="auto">
+            <polygon points="0 0, 6 2, 0 4" fill="currentColor" />
+          </marker>
+        </defs>
+        <line x1="0" y1="6" x2="54" y2="6" stroke="currentColor" stroke-width="2" marker-end="url(#detail-arrowhead)"/>
+      </svg>
+    `;
+  }
+
+  return `
+    <div style="display:flex; align-items:center; justify-content:center; gap:8px; font-size:1.1rem; width: 100%; flex-wrap:wrap;">
+      <span style="font-weight:bold; margin-right:5px;">Edge</span>
+      <span class="detail-link" title="${sourceObj.id}" onclick="window.selectNode('${sourceObj.id}')">${getIconHtml(sourceObj)} ${getNodeDisplayText(sourceObj)}</span>
+      <span>${directionMarker}</span>
+      <span class="detail-link" title="${targetObj.id}" onclick="window.selectNode('${targetObj.id}')">${getIconHtml(targetObj)} ${getNodeDisplayText(targetObj)}</span>
+    </div>`;
+}
 
 /**
  * Displays details for a selected edge link, fetching TF-promoter binding events when regulation mode is active.
@@ -675,42 +720,9 @@ window.showEdgeDetails = async function (edge) {
 
   const sourceObj = String(sNode.id) === String(reqSource) ? sNode : tNode;
   const targetObj = String(tNode.id) === String(reqTarget) ? tNode : sNode;
+  ACTIVE_EDGE_DETAILS = { sourceObj, targetObj, isThisRegActive };
 
-  const getIconHtml = (n) => {
-    const bg = n.hollow ? "transparent" : n.fillColor || n.color;
-    const border = n.strokeColor || n.color || "#fff";
-    let style = `display:inline-block; width:12px; height:12px; background-color:${bg}; border: 2px ${n.dashed ? "dashed" : "solid"} ${border}; vertical-align:middle;`;
-    if (n.shape === "diamond") style += ` transform: rotate(45deg); margin: 0 4px;`;
-    else style += ` border-radius:50%; margin: 0 4px;`;
-    return `<div style="${style}"></div>`;
-  };
-
-  let directionMarker = `
-    <svg width="60" height="12" style="vertical-align: middle; margin: 0 5px;">
-      <line x1="0" y1="6" x2="60" y2="6" stroke="#888" stroke-width="2"/>
-    </svg>
-  `;
-
-  if (isThisRegActive) {
-      directionMarker = `
-        <svg width="60" height="12" style="vertical-align: middle; margin: 0 5px;">
-          <defs>
-            <marker id="detail-arrowhead" markerWidth="6" markerHeight="4" refX="5" refY="2" orient="auto">
-              <polygon points="0 0, 6 2, 0 4" fill="#888" />
-            </marker>
-          </defs>
-          <line x1="0" y1="6" x2="54" y2="6" stroke="#888" stroke-width="2" marker-end="url(#detail-arrowhead)"/>
-        </svg>
-      `;
-  }
-
-  document.getElementById("d-id").innerHTML = `
-    <div style="display:flex; align-items:center; justify-content:center; gap:8px; font-size:1.1rem; width: 100%; flex-wrap:wrap;">
-      <span style="font-weight:bold; margin-right:5px;">Edge</span>
-      <span style="cursor:pointer; color:#4db8ff; text-decoration:none;" title="${sourceObj.id}" onclick="window.selectNode('${sourceObj.id}')" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'">${getIconHtml(sourceObj)} ${getNodeDisplayText(sourceObj)}</span>
-      <span>${directionMarker}</span>
-      <span style="cursor:pointer; color:#4db8ff; text-decoration:none;" title="${targetObj.id}" onclick="window.selectNode('${targetObj.id}')" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'">${getIconHtml(targetObj)} ${getNodeDisplayText(targetObj)}</span>
-    </div>`;
+  document.getElementById("d-id").innerHTML = buildEdgeHeaderHtml(sourceObj, targetObj, isThisRegActive);
 
   const weight = edge.weight !== undefined ? edge.weight : "1";
   const hasZScore = edge.z_score !== undefined && edge.z_score !== null && edge.z_score !== "";
@@ -730,7 +742,7 @@ window.showEdgeDetails = async function (edge) {
     `;
 
     const bindsContainer = document.getElementById("binds-container");
-    bindsContainer.innerHTML = `<div style="text-align:center; padding:10px; color:#aaa;">Loading promoter-binding motif occurrences...</div>`;
+    bindsContainer.innerHTML = `<div class="detail-status-msg">Loading promoter-binding motif occurrences...</div>`;
 
     try {
       const lookupSource = sourceObj.rap_id || reqSource;
@@ -916,12 +928,12 @@ window.showEdgeDetails = async function (edge) {
           });
         }
       } else {
-        bindsContainer.innerHTML = `<div style="text-align:center; padding:10px; color:#888;">No detailed binding events found.</div>`;
+        bindsContainer.innerHTML = `<div class="detail-status-msg">No detailed binding events found.</div>`;
       }
     } catch (err) {
       if (reqSeq !== edgeDetailsRequestSeq) return;
       console.error(err);
-      bindsContainer.innerHTML = `<div style="text-align:center; padding:10px; color:#d9534f;">Failed to load binding data.</div>`;
+      bindsContainer.innerHTML = `<div class="detail-status-error">Failed to load binding data.</div>`;
     }
   } else {
     detailContent.innerHTML = `
@@ -932,62 +944,20 @@ window.showEdgeDetails = async function (edge) {
   }
 };
 
-/**
- * Displays details modal panel for a selected node, fetching full attributes from the Neo4j API.
- * @param {Object} node - Selected node object.
- */
-async function showNodeDetails(node) {
-  SELECTED_NODE = node;
-  const detailBox = document.getElementById("detail-box");
-  const detailContent = document.getElementById("detail-content");
-  applyDynamicDetailBoxStyles();
-  detailBox.style.display = "flex";
-  document.getElementById("detail-overlay").style.display = "block";
-
+function buildNodeHeaderIconStyle(node) {
   const headerBg = node.hollow ? "transparent" : node.fillColor || node.color;
-  const headerBorderColor = node.strokeColor || node.color || "#fff";
-  let iconStyle = `display:inline-block; width:24px; height:24px; margin-right:15px; background-color:${headerBg}; border: 2px ${node.dashed ? "dashed" : "solid"} ${headerBorderColor};`;
+  const headerBorderColor = node.strokeColor || node.color || "currentColor";
+  let iconStyle = `display:inline-block; width:24px; height:24px; margin-right:15px; background-color:${headerBg}; border: 2px ${node.dashed ? "dashed" : "solid"} ${headerBorderColor}; flex-shrink:0;`;
   if (node.shape === "diamond") iconStyle += ` transform: rotate(45deg); margin-left:5px;`;
   else iconStyle += ` border-radius:50%;`;
+  return iconStyle;
+}
 
-  document.getElementById("d-id").innerHTML = `<div style="${iconStyle}"></div>${getNodeDisplayText(node)} <span style="font-size:0.8rem; color:#888;">(Loading annotations...)</span>`;
-  detailContent.innerHTML = `<div style="text-align:center; padding:20px; color:#aaa;">Loading gene annotations...</div>`;
-  document.getElementById("tooltip").style.display = "none";
+function renderNodeDetailsView(node) {
+  const detailContent = document.getElementById("detail-content");
+  if (!detailContent || !node) return;
 
-  try {
-    const dbData = await window.RICE2NET_API.getNodeMetadata(node.rap_id || node.id);
-    if (dbData) {
-      if (!node.metadata) node.metadata = {};
-      node.metadata["RAP_ID"] = dbData.id || node.rap_id || node.id;
-      if (dbData.msu_id) node.metadata["MSU_ID"] = dbData.msu_id;
-      if (dbData.identifier) {
-        node.identifier = dbData.identifier;
-        node.metadata["Identifier"] = dbData.identifier;
-      }
-      if (dbData.kegg_gene) node.kegg_gene = dbData.kegg_gene;
-      if (dbData.full_name) node.metadata["Description"] = dbData.full_name;
-
-      if (dbData.attributes) {
-        Object.keys(dbData.attributes).forEach((k) => {
-          if (k === "GO") {
-            node.goDetail = (dbData.attributes.GO || []).filter((g) => g && g.id && String(g.id).toLowerCase() !== "null");
-          } else if (dbData.attributes[k] && dbData.attributes[k].length > 0) {
-            const cleanValues = dbData.attributes[k].filter((v) => v && String(v).trim() !== "" && String(v).toLowerCase() !== "null" && String(v).toLowerCase() !== "none");
-            if (cleanValues.length > 0) node.metadata[k] = cleanValues.join(", ");
-          }
-        });
-      }
-      node.keggDetail = (dbData.keggDetail || []).filter((k) => k && k.code && String(k.code).toLowerCase() !== "null");
-      node.tfDetail = (dbData.tfDetail || []).filter((tf) => tf && tf.id && String(tf.id).toLowerCase() !== "null");
-      node.mapmanPaths = dbData.mapmanPaths || [];
-      if (dbData.uniprotDetail) {
-        node.uniprotDetail = (dbData.uniprotDetail || []).filter(u => u && u.entry);
-      }
-    }
-  } catch (error) {
-    console.error("API Error:", error);
-  }
-
+  const iconStyle = buildNodeHeaderIconStyle(node);
   document.getElementById("d-id").innerHTML = `<div style="${iconStyle}"></div>${getNodeDisplayText(node)}`;
 
   let html = "";
@@ -1026,7 +996,7 @@ async function showNodeDetails(node) {
   html += `<div class="detail-row"><div class="detail-label">MSU ID</div><div class="detail-value">${msuId}</div></div>`;
   html += `<div class="detail-row"><div class="detail-label">RAP-DB ID</div><div class="detail-value">${node.id}</div></div>`;
 
-  html += `<div style="width: 100%; height: 1px; background-color: #444; margin: 15px 0;"></div>`;
+  html += `<div class="detail-divider"></div>`;
 
   if (Array.isArray(node.tfDetail) && node.tfDetail.length > 0) {
     const tfIds = node.tfDetail.map(tf => tf.id).join("<br>");
@@ -1064,11 +1034,11 @@ async function showNodeDetails(node) {
       return edge && edge.sign;
     });
     html += `
-      <details style="margin-top:10px; border-bottom:1px solid #444; padding-bottom:10px; margin-bottom:15px;">
-        <summary style="font-size:0.9rem; margin-bottom:5px; color:#bbb; cursor:pointer; outline:none;">CONNECTIONS (${node.deg || 0})</summary>
-        <div style="max-height:150px; overflow-y:auto; border:1px solid #333; border-radius:4px; background:rgba(0,0,0,0.2);">
-          <table style="width:100%; border-collapse:collapse; font-size:0.85rem; color:#eee;">
-            <thead><tr style="border-bottom:1px solid #555; background:rgba(255,255,255,0.05);"><th style="text-align:left; padding:4px;">Node</th><th style="text-align:right; padding:4px;">Wgt</th>${hasAnyZScore ? '<th style="text-align:right; padding:4px;">Z-Score</th>' : ''}${hasAnySign ? '<th style="text-align:center; padding:4px;">Sign</th>' : ''}</tr></thead>
+      <details class="detail-section detail-section-bordered">
+        <summary class="detail-section-summary">CONNECTIONS (${node.deg || 0})</summary>
+        <div class="detail-table-box detail-table-box-sm">
+          <table class="detail-table">
+            <thead><tr><th>Node</th><th style="text-align:right;">Wgt</th>${hasAnyZScore ? '<th style="text-align:right;">Z-Score</th>' : ''}${hasAnySign ? '<th style="text-align:center;">Sign</th>' : ''}</tr></thead>
             <tbody>`;
     neighbors.forEach((entry) => {
       const neighbor = nodeById.get(String(entry.n));
@@ -1080,15 +1050,15 @@ async function showNodeDetails(node) {
       const edge = links[entry.idx];
       const weight = edge && edge.weight !== undefined && edge.weight !== null ? edge.weight : (edge ? edge.value || edge.w || "1" : "1");
       const zScoreCell = hasAnyZScore
-        ? `<td style="padding:6px 4px; text-align:right; opacity:0.7;">${edge && edge.z_score !== undefined && edge.z_score !== null ? edge.z_score : "-"}</td>`
+        ? `<td style="text-align:right; opacity:0.78;">${edge && edge.z_score !== undefined && edge.z_score !== null ? edge.z_score : "-"}</td>`
         : "";
       const signCell = hasAnySign
-        ? `<td style="padding:6px 4px; text-align:center; opacity:0.85;">${edge && edge.sign ? edge.sign : "-"}</td>`
+        ? `<td style="text-align:center; opacity:0.85;">${edge && edge.sign ? edge.sign : "-"}</td>`
         : "";
       html += `
-        <tr style="border-bottom:1px solid #333; cursor:pointer;" onclick="window.selectNode('${neighbor.id}')" onmouseover="this.style.background='rgba(255,255,255,0.1)'" onmouseout="this.style.background='transparent'">
-          <td style="padding:6px 4px;" title="${neighbor.id}"><div style="${iconStyle2}"></div><span>${getNodeDisplayText(neighbor)}</span></td>
-          <td style="padding:6px 4px; text-align:right; opacity:0.7;">${weight}</td>
+        <tr class="detail-clickable-row" onclick="window.selectNode('${neighbor.id}')">
+          <td title="${neighbor.id}"><div style="${iconStyle2}"></div><span>${getNodeDisplayText(neighbor)}</span></td>
+          <td style="text-align:right; opacity:0.78;">${weight}</td>
           ${zScoreCell}
           ${signCell}
         </tr>`;
@@ -1107,21 +1077,22 @@ async function showNodeDetails(node) {
 
   if (Array.isArray(node.goDetail) && node.goDetail.length > 0) {
     html += `
-      <details open style="margin-top:15px; border-top:1px solid #444; padding-top:10px;">
-        <summary style="font-size:0.9rem; margin-bottom:10px; color:#bbb; cursor:pointer; outline:none;">GO TERMS</summary>
-        <table style="width:100%; border-collapse:collapse; font-size:0.9rem; color:#eee;">
-          <thead><tr style="border-bottom:1px solid #555;"><th style="text-align:left; padding:4px; color:#bbb;">ID</th><th style="text-align:left; padding:4px; color:#bbb;">Domain</th><th style="text-align:left; padding:4px; color:#bbb;">Description</th><th style="text-align:center; padding:4px; color:#bbb;">Actions</th></tr></thead>
-          <tbody>`;
+      <details open class="detail-section">
+        <summary class="detail-section-summary">GO TERMS</summary>
+        <div class="detail-table-box">
+          <table class="detail-table">
+            <thead><tr><th>ID</th><th>Domain</th><th>Description</th><th style="text-align:center;">Actions</th></tr></thead>
+            <tbody>`;
     node.goDetail.forEach((go) => {
       html += `
-        <tr style="border-bottom:1px solid #333;">
-          <td style="padding:6px 4px; font-family:monospace; color:#4db8ff; vertical-align:top;">${go.id || "-"}</td>
-          <td style="padding:6px 4px; vertical-align:top;">${go.domain || "-"}</td>
-          <td style="padding:6px 4px; vertical-align:top;">${go.name || "-"}</td>
-          <td style="padding:6px 4px; text-align:center; vertical-align:top;"><a href="https://www.ebi.ac.uk/QuickGO/term/${go.id}" target="_blank" style="color:#eee; text-decoration:none;"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg></a></td>
+        <tr>
+          <td class="detail-code-accent" style="vertical-align:top; white-space:nowrap;">${go.id || "-"}</td>
+          <td style="vertical-align:top;">${go.domain || "-"}</td>
+          <td style="vertical-align:top;">${go.name || "-"}</td>
+          <td style="text-align:center; vertical-align:top;"><a href="https://www.ebi.ac.uk/QuickGO/term/${go.id}" target="_blank" class="detail-action-icon" title="Open in QuickGO"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg></a></td>
         </tr>`;
     });
-    html += `</tbody></table></details>`;
+    html += `</tbody></table></div></details>`;
   }
 
   if (Array.isArray(node.mapmanPaths) && node.mapmanPaths.length > 0) {
@@ -1140,22 +1111,21 @@ async function showNodeDetails(node) {
       Object.keys(treeNode).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).forEach((k) => {
         const item = treeNode[k];
         const safeName = String(item.name || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-        const nodeStyle = "margin-left: 12px; border-left: 1px solid rgba(255,255,255,0.15); padding-left: 10px; margin-top: 4px;";
         if (Object.keys(item.children).length > 0) {
           innerHtml += `
-            <details open style="${nodeStyle}">
-              <summary style="cursor:pointer; outline:none; color:#bbb; font-size:0.85rem; padding: 2px 0; transition: color 0.2s;" onmouseover="this.style.color='#fff'" onmouseout="this.style.color='#bbb'">
-                  <span style="color:#4db8ff; font-family:monospace; margin-right:4px;">${item.bincode}</span><span style="font-family:sans-serif;">${safeName}</span>
+            <details open class="mapman-tree-node">
+              <summary class="mapman-tree-summary">
+                  <span class="mapman-bincode">${item.bincode}</span><span style="font-family:sans-serif;">${safeName}</span>
               </summary>
               <div style="margin-top: 2px;">${buildTreeHTML(item.children)}</div>
             </details>`;
         } else {
-          innerHtml += `<div style="${nodeStyle} font-size:0.85rem; color:#eee; padding: 2px 0; display:flex; align-items:flex-start;"><span style="color:#4db8ff; font-family:monospace; margin-right:4px;">${item.bincode}</span><span style="font-family:sans-serif;">${safeName}</span></div>`;
+          innerHtml += `<div class="mapman-tree-node mapman-tree-leaf"><span class="mapman-bincode">${item.bincode}</span><span style="font-family:sans-serif;">${safeName}</span></div>`;
         }
       });
       return innerHtml;
     };
-    html += `<details open style="margin-top:15px; border-top:1px solid #444; padding-top:10px;"><summary style="font-size:0.9rem; margin-bottom:10px; color:#bbb; cursor:pointer; outline:none;">MAPMAN ANNOTATIONS</summary><div style="background:rgba(0,0,0,0.2); border:1px solid #333; border-radius:4px; padding:8px; max-height:300px; overflow-y:auto; overflow-x:hidden;">${buildTreeHTML(mapmanTree)}</div></details>`;
+    html += `<details open class="detail-section"><summary class="detail-section-summary">MAPMAN ANNOTATIONS</summary><div class="mapman-tree-box">${buildTreeHTML(mapmanTree)}</div></details>`;
   }
 
   if (window.KEGG && typeof window.KEGG.renderSection === "function" && Array.isArray(node.keggDetail) && node.keggDetail.length > 0) {
@@ -1164,17 +1134,17 @@ async function showNodeDetails(node) {
 
   if (Array.isArray(node.uniprotDetail) && node.uniprotDetail.length > 0) {
     html += `
-      <details open style="margin-top:15px; border-top:1px solid #444; padding-top:10px;">
-        <summary style="font-size:0.9rem; margin-bottom:10px; color:#bbb; cursor:pointer; outline:none;">UNIPROT ENTRIES</summary>
-        <div style="max-height:250px; overflow-y:auto; border:1px solid #333; border-radius:4px; background:rgba(0,0,0,0.2);">
-        <table style="width:100%; border-collapse:collapse; font-size:0.85rem; color:#eee; text-align:left;">
+      <details open class="detail-section">
+        <summary class="detail-section-summary">UNIPROT ENTRIES</summary>
+        <div class="detail-table-box">
+        <table class="detail-table">
           <thead>
-            <tr style="border-bottom:1px solid #555; background:rgba(255,255,255,0.05);">
-              <th style="padding:4px;">Entry</th>
-              <th style="padding:4px;">Entry Name</th>
-              <th style="padding:4px;">Gene Names</th>
-              <th style="padding:4px;">Protein Names</th>
-              <th style="padding:4px; text-align:center;">Reviewed</th>
+            <tr>
+              <th>Entry</th>
+              <th>Entry Name</th>
+              <th>Gene Names</th>
+              <th>Protein Names</th>
+              <th style="text-align:center;">Reviewed</th>
             </tr>
           </thead>
           <tbody>`;
@@ -1183,12 +1153,12 @@ async function showNodeDetails(node) {
       const proteinNames = u.protein_names ? String(u.protein_names).split(" ").join(", ") : "-";
       const reviewIcon = u.reviewed === "reviewed" ? "✔️" : "❌";
       html += `
-        <tr style="border-bottom:1px solid #333;">
-          <td style="padding:6px 4px;">${u.entry || "-"}</td>
-          <td style="padding:6px 4px;">${u.entry_name || "-"}</td>
-          <td style="padding:6px 4px;">${geneNames}</td>
-          <td style="padding:6px 4px;">${proteinNames}</td>
-          <td style="padding:6px 4px; text-align:center;">${reviewIcon}</td>
+        <tr>
+          <td>${u.entry || "-"}</td>
+          <td>${u.entry_name || "-"}</td>
+          <td>${geneNames}</td>
+          <td>${proteinNames}</td>
+          <td style="text-align:center;">${reviewIcon}</td>
         </tr>`;
     });
     html += `</tbody></table></div></details>`;
@@ -1196,13 +1166,85 @@ async function showNodeDetails(node) {
 
   detailContent.innerHTML = html;
 }
+
+/**
+ * Displays details modal panel for a selected node, fetching full attributes from the Neo4j API.
+ * @param {Object} node - Selected node object.
+ */
+async function showNodeDetails(node) {
+  SELECTED_NODE = node;
+  ACTIVE_EDGE_DETAILS = null;
+  const detailBox = document.getElementById("detail-box");
+  const detailContent = document.getElementById("detail-content");
+  applyDynamicDetailBoxStyles();
+  detailBox.style.display = "flex";
+  document.getElementById("detail-overlay").style.display = "block";
+
+  const iconStyle = buildNodeHeaderIconStyle(node);
+  document.getElementById("d-id").innerHTML = `<div style="${iconStyle}"></div>${getNodeDisplayText(node)} <span style="font-size:0.8rem; color:var(--text-subtle); margin-left:8px;">(Loading annotations...)</span>`;
+  detailContent.innerHTML = `<div class="detail-status-msg">Loading gene annotations...</div>`;
+  document.getElementById("tooltip").style.display = "none";
+
+  try {
+    const dbData = await window.RICE2NET_API.getNodeMetadata(node.rap_id || node.id);
+    if (dbData) {
+      if (!node.metadata) node.metadata = {};
+      node.metadata["RAP_ID"] = dbData.id || node.rap_id || node.id;
+      if (dbData.msu_id) node.metadata["MSU_ID"] = dbData.msu_id;
+      if (dbData.identifier) {
+        node.identifier = dbData.identifier;
+        node.metadata["Identifier"] = dbData.identifier;
+      }
+      if (dbData.kegg_gene) node.kegg_gene = dbData.kegg_gene;
+      if (dbData.full_name) node.metadata["Description"] = dbData.full_name;
+
+      if (dbData.attributes) {
+        Object.keys(dbData.attributes).forEach((k) => {
+          if (k === "GO") {
+            node.goDetail = (dbData.attributes.GO || []).filter((g) => g && g.id && String(g.id).toLowerCase() !== "null");
+          } else if (dbData.attributes[k] && dbData.attributes[k].length > 0) {
+            const cleanValues = dbData.attributes[k].filter((v) => v && String(v).trim() !== "" && String(v).toLowerCase() !== "null" && String(v).toLowerCase() !== "none");
+            if (cleanValues.length > 0) node.metadata[k] = cleanValues.join(", ");
+          }
+        });
+      }
+      node.keggDetail = (dbData.keggDetail || []).filter((k) => k && k.code && String(k.code).toLowerCase() !== "null");
+      node.tfDetail = (dbData.tfDetail || []).filter((tf) => tf && tf.id && String(tf.id).toLowerCase() !== "null");
+      node.mapmanPaths = dbData.mapmanPaths || [];
+      if (dbData.uniprotDetail) {
+        node.uniprotDetail = (dbData.uniprotDetail || []).filter(u => u && u.entry);
+      }
+    }
+  } catch (error) {
+    console.error("API Error:", error);
+  }
+
+  renderNodeDetailsView(node);
+}
 window.showNodeDetails = showNodeDetails;
+
+window.refreshDetailModalForTheme = function () {
+  const detailBox = document.getElementById("detail-box");
+  if (!detailBox || detailBox.style.display === "none") return;
+  if (SELECTED_NODE) {
+    renderNodeDetailsView(SELECTED_NODE);
+  } else if (ACTIVE_EDGE_DETAILS) {
+    document.getElementById("d-id").innerHTML = buildEdgeHeaderHtml(
+      ACTIVE_EDGE_DETAILS.sourceObj,
+      ACTIVE_EDGE_DETAILS.targetObj,
+      ACTIVE_EDGE_DETAILS.isThisRegActive
+    );
+  }
+};
+
+let contextMenuReqSeq = 0;
 
 /**
  * Context menu handler for right-clicking nodes in select mode.
  */
-canvas.addEventListener('contextmenu', (e) => {
+canvas.addEventListener('contextmenu', async (e) => {
     e.preventDefault();
+    const reqSeq = ++contextMenuReqSeq;
     const menu = document.getElementById('context-menu');
     if (!menu) return;
 
@@ -1214,6 +1256,8 @@ canvas.addEventListener('contextmenu', (e) => {
     const rect = canvas.getBoundingClientRect();
     const mx = e.clientX - rect.left;
     const my = e.clientY - rect.top;
+    const pageX = e.pageX;
+    const pageY = e.pageY;
 
     const wx = (mx - transform.x) / transform.k;
     const wy = (my - transform.y) / transform.k;
@@ -1244,29 +1288,51 @@ canvas.addEventListener('contextmenu', (e) => {
             }
         });
 
-        const fullAdj =
-            window.__APP_CORE__ && typeof window.__APP_CORE__.getFullAdjacency === "function"
-                ? window.__APP_CORE__.getFullAdjacency()
-                : curAdj;
         const zEnabled = typeof ZSCORE_STATE !== "undefined" && ZSCORE_STATE.enabled;
         const zThresh = zEnabled ? ZSCORE_STATE.threshold : -Infinity;
-        const fullNeighbors = new Set();
-        const fullEntries = fullAdj ? fullAdj.get(myId) : null;
-        if (fullEntries) {
-            for (let i = 0; i < fullEntries.length; i++) {
-                const entry = fullEntries[i];
-                if (entry.n === myId) continue;
-                if (zEnabled && RAW_DATA && Array.isArray(RAW_DATA.links)) {
-                    const edgeObj = RAW_DATA.links[entry.idx];
-                    if (!edgeObj || edgeObj.z_score === null || edgeObj.z_score === undefined || edgeObj.z_score === "") continue;
-                    const zVal = Number(edgeObj.z_score);
-                    if (!Number.isFinite(zVal) || zVal < zThresh) continue;
-                }
-                fullNeighbors.add(entry.n);
-            }
-        }
+        let canExpand = false;
 
-        const canExpand = fullNeighbors.size > myNeighbors.size;
+        if (window.IS_GLOBAL_LOADED) {
+            const fullAdj =
+                window.__APP_CORE__ && typeof window.__APP_CORE__.getFullAdjacency === "function"
+                    ? window.__APP_CORE__.getFullAdjacency()
+                    : curAdj;
+            const fullNeighbors = new Set();
+            const fullEntries = fullAdj ? fullAdj.get(myId) : null;
+            if (fullEntries) {
+                for (let i = 0; i < fullEntries.length; i++) {
+                    const entry = fullEntries[i];
+                    if (entry.n === myId) continue;
+                    if (zEnabled && RAW_DATA && Array.isArray(RAW_DATA.links)) {
+                        const edgeObj = RAW_DATA.links[entry.idx];
+                        if (!edgeObj || edgeObj.z_score === null || edgeObj.z_score === undefined || edgeObj.z_score === "") continue;
+                        const zVal = Number(edgeObj.z_score);
+                        if (!Number.isFinite(zVal) || zVal < zThresh) continue;
+                    }
+                    fullNeighbors.add(entry.n);
+                }
+            }
+            canExpand = fullNeighbors.size > myNeighbors.size;
+        } else {
+            const minZParam = zEnabled && Number.isFinite(Number(zThresh)) ? Number(zThresh) : null;
+            const cacheKey = `${myId}|${minZParam !== null ? minZParam.toFixed(4) : "ALL"}`;
+            const countCache = window.__NODE_NEIGHBOR_COUNT_CACHE__;
+            let totalDbNeighbors = countCache && countCache.has(cacheKey) ? countCache.get(cacheKey) : null;
+
+            if (totalDbNeighbors === null && window.RICE2NET_API && typeof window.RICE2NET_API.getNodeNeighborCount === "function") {
+                try {
+                    const res = await window.RICE2NET_API.getNodeNeighborCount(myId, minZParam);
+                    totalDbNeighbors = Number(res && res.count) || 0;
+                    if (countCache) countCache.set(cacheKey, totalDbNeighbors);
+                } catch (err) {
+                    console.warn("Neighbor count check failed for context menu:", err);
+                    totalDbNeighbors = myNeighbors.size + 1; // Allow user to attempt expand if check fails
+                }
+            }
+
+            if (reqSeq !== contextMenuReqSeq) return;
+            canExpand = (totalDbNeighbors || 0) > myNeighbors.size;
+        }
 
         const expandBtn = document.getElementById('cm-expand');
         const contractBtn = document.getElementById('cm-contract');
@@ -1276,8 +1342,8 @@ canvas.addEventListener('contextmenu', (e) => {
         if (contractBtn) contractBtn.style.display = (!isLeaf && hasRemovableLeaves) ? "block" : "none";
         if (popBtn) popBtn.style.display = "block";
 
-        menu.style.left = e.pageX + 'px';
-        menu.style.top = e.pageY + 'px';
+        menu.style.left = pageX + 'px';
+        menu.style.top = pageY + 'px';
         menu.style.display = 'block';
         menu.dataset.nodeId = node.id;
     } else {
@@ -1286,6 +1352,7 @@ canvas.addEventListener('contextmenu', (e) => {
 });
 
 document.addEventListener('click', (e) => {
+    contextMenuReqSeq++;
     const menu = document.getElementById('context-menu');
     if (menu) menu.style.display = 'none';
 });

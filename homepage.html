@@ -3,18 +3,103 @@
 <head>
     <meta charset="UTF-8">
     <title>Rice2Net Homepage</title>
-    <link rel="stylesheet" href="homepage_styles.css?v=2">
+    <link rel="stylesheet" href="homepage_styles.css?v=3">
+    <script>
+        (function initStandaloneHomepageTheme() {
+            function detectTheme() {
+                try {
+                    const saved = sessionStorage.getItem("rice2net-theme-override");
+                    if (saved === "light" || saved === "dark") return saved;
+                } catch (_) {}
+                try {
+                    if (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) {
+                        return "light";
+                    }
+                } catch (_) {}
+                return "dark";
+            }
+
+            function applyStandalone(themeName) {
+                const isLight = themeName === "light";
+                document.documentElement.classList.toggle("light-mode", isLight);
+                document.documentElement.setAttribute("data-theme", isLight ? "light" : "dark");
+                if (document.body) document.body.classList.toggle("light-mode", isLight);
+                const btn = document.getElementById("homepage-theme-toggle");
+                if (btn) {
+                    btn.setAttribute("aria-pressed", isLight ? "true" : "false");
+                    btn.title = isLight ? "Switch to Dark Mode" : "Switch to Light Mode";
+                    const lbl = btn.querySelector(".hp-theme-label");
+                    if (lbl) lbl.textContent = isLight ? "Dark Mode" : "Light Mode";
+                }
+            }
+
+            let manual = false;
+            try {
+                const saved = sessionStorage.getItem("rice2net-theme-override");
+                if (saved === "light" || saved === "dark") manual = true;
+            } catch (_) {}
+
+            applyStandalone(detectTheme());
+
+            document.addEventListener("DOMContentLoaded", function () {
+                applyStandalone(detectTheme());
+                const goBtn = document.querySelector(".main-title-btn");
+                if (goBtn) {
+                    goBtn.addEventListener("click", function () {
+                        try { sessionStorage.setItem("skipHomepage", "true"); } catch (_) {}
+                    });
+                }
+                const btn = document.getElementById("homepage-theme-toggle");
+                if (btn) {
+                    btn.addEventListener("click", function () {
+                        const next = document.documentElement.classList.contains("light-mode") ? "dark" : "light";
+                        manual = true;
+                        try { sessionStorage.setItem("rice2net-theme-override", next); } catch (_) {}
+                        applyStandalone(next);
+                    });
+                }
+                if (window.matchMedia) {
+                    const mq = window.matchMedia("(prefers-color-scheme: light)");
+                    const onChange = function (e) {
+                        if (manual) return;
+                        applyStandalone(e.matches ? "light" : "dark");
+                    };
+                    if (typeof mq.addEventListener === "function") mq.addEventListener("change", onChange);
+                    else if (typeof mq.addListener === "function") mq.addListener(onChange);
+                }
+            });
+        })();
+    </script>
 </head>
 <body>
     <div class="homepage-wrapper">
 
     <div class="hero-section">
+        <button type="button" id="homepage-theme-toggle" class="homepage-theme-btn" aria-label="Toggle color theme" title="Switch to Light Mode">
+            <svg class="hp-theme-icon hp-icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="5"></circle>
+                <line x1="12" y1="1" x2="12" y2="3"></line>
+                <line x1="12" y1="21" x2="12" y2="23"></line>
+                <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+                <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+                <line x1="1" y1="12" x2="3" y2="12"></line>
+                <line x1="21" y1="12" x2="23" y2="12"></line>
+                <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+                <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+            </svg>
+            <svg class="hp-theme-icon hp-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+            </svg>
+            <span class="hp-theme-label">Light Mode</span>
+        </button>
+
         <!-- This remains the background/main image -->
         <img src="figures/network.png" alt="Rice2Net Network Architecture" class="hero-bg-image">
 
-        <!-- New container to hold logo and button side-by-side -->
+        <!-- Container holding logo and CTA button side-by-side -->
         <div class="hero-content-wrapper">
-            <img src="figures/rice2net_logo2.png" alt="Rice2Net Logo" class="hero-logo">
+            <img src="figures/rice2net_logo_dark.png?v=2" alt="Rice2Net Logo" class="hero-logo hero-logo-dark">
+            <img src="figures/rice2net_logo_light.png?v=2" alt="Rice2Net Logo" class="hero-logo hero-logo-light">
 
             <a href="index.html" class="main-title-btn">
                 <span class="subtitle">Go to App</span>
@@ -28,22 +113,22 @@
             <p>Rice2Net is a webtool for the visualization, exploration, and analysis of the rice (<em>Oryza sativa</em>) gene regulatory network (GRN) and coexpression data. The tool interfaces with a Neo4j graph database to render topological data into a force-directed graph. Users filter subnetworks, manipulate node visibility, adjust layout parameters, and cross-reference genes with functional annotations.</p>
 
             <h2>Usage</h2>
-            <p>Rice2Net provides a canvas paired with a control panel. By default, the application loads a topological overview of the database. Users navigate the canvas using Pan and Select modes located in the toolbar, and interact with nodes to view metadata. The functionalities are divided into the following sections:</p>
+            <p>Rice2Net provides a canvas paired with a control panel. On startup, the application opens on a lightweight empty canvas presenting a start menu with live database status and three quick-start options: <strong>Show Global Network</strong> (loads the full reference network and its 14 precomputed functional clusters), <strong>Filter Subnetwork</strong> (expands <strong>Target Explorer</strong> exclusively to query specific genes on demand), and <strong>Import Network</strong> (expands <strong>Import</strong> exclusively to upload a JSON layout or edge table, or drag &amp; drop directly onto the canvas). Once a network is displayed, users navigate with Pan, Select, and Auto-Fit controls in the top-left toolbar alongside a <strong>Clear Canvas</strong> button that returns immediately to the start menu (or to an Imported Network start menu with <strong>Clear Imports</strong> when working with imported files) without forcing a global network reload. The functionalities are divided into the following sections:</p>
 
             <details>
                 <summary>Target Explorer</summary>
-                <p>The <strong>Target Explorer</strong> allows users to isolate subnetworks based on a list of genes.</p>
+                <p>The <strong>Target Explorer</strong> (collapsed by default on startup) allows users to isolate subnetworks based on a list of genes. When the global network is not loaded in memory, subnetwork filtering and node expansion query the Neo4j database directly on demand; when the global or an imported network is loaded, they run in memory.</p>
                 <ul>
                     <li><strong>Target Input:</strong> Users input gene queries (RAP-DB IDs, MSU IDs, gene identifiers, or symbols) manually or via a <code>.txt</code> file upload.</li>
-                    <li><strong>Z-Score Threshold:</strong> Shown dynamically whenever the loaded network contains edge <code>z_score</code> values (automatically hidden when absent). Min/max bounds adapt to the active network with a default threshold of <code>1.00</code>, and Target Explorer subnetwork filtering operates strictly on edges meeting the current slider threshold.</li>
+                    <li><strong>Z-Score Threshold:</strong> Shown dynamically whenever the loaded network (or reference database metadata) contains edge <code>z_score</code> values (automatically hidden when absent). Min/max bounds adapt to the active network with a default threshold of <code>1.00</code>, and Target Explorer subnetwork filtering and node expansion operate strictly on edges meeting the current slider threshold.</li>
                     <li><strong>Search Depth:</strong> Determines how many topological steps (edges) away from the target genes the network traverses to pull in neighboring nodes.</li>
                     <li><strong>Prune Dead Ends:</strong> A toggle that removes "leaf" nodes (nodes with a degree of 1) from the filtered subnetwork, retaining the interconnected graph.</li>
                     <li><strong>Connect Neighbors:</strong> This toggle dictates graph traversal logic during subnetwork filtering. When enabled, the filter identifies and draws edges between nodes in the target subset and their retrieved neighbors. When disabled, the filter draws edges radiating from the initial target nodes, resulting in a radial topology. This logic applies to graph manipulation: when enabled during node expansion, the system draws edges between introduced nodes and existing nodes on the canvas. When disabled, introduced nodes connect exclusively to the expanded parent node.</li>
                     <li><strong>Graph Manipulation:</strong> While in "Select" mode, right-clicking a node reveals manipulation options:
                         <ul>
-                            <li><strong>Expand:</strong> Fetches and renders database neighbors of a leaf node.</li>
+                            <li><strong>Expand:</strong> Checks for additional database neighbors at the active Z-Score threshold and fetches/renders missing 1st-degree neighbors (and optional cross-edges) onto the canvas.</li>
                             <li><strong>Contract:</strong> Removes leaf nodes attached to the selected node.</li>
-                            <li><strong>Pop:</strong> Deletes the selected node from the visualization.</li>
+                            <li><strong>Pop:</strong> Deletes the selected node from the visualization (returning to the start menu if the last node is removed).</li>
                         </ul>
                     </li>
                 </ul>
@@ -93,11 +178,11 @@
 
             <details>
                 <summary>Import</summary>
-                <p>The <strong>Import</strong> section allows users to load networks or restore saved application states, overriding the Neo4j database connection.</p>
+                <p>The <strong>Import</strong> section allows users to load custom networks or restore saved application states (via file picker or drag-and-drop onto the canvas), overriding the Neo4j database topology while still resolving gene types and annotations on demand.</p>
                 <ul>
-                    <li><strong>Load Layout JSON:</strong> Restores a network exported via the "Export Layout (.json)" function without recalculating the physics engine. When cluster metadata is included, saved clusters are restored and automatically re-analyzed with <strong>ORA</strong> under their saved adjusted p-value threshold. When edge <code>z_score</code> values are present, the Z-Score slider adapts automatically to the imported network's range (default <code>1.00</code>).</li>
-                    <li><strong>Load Edges TSV:</strong> Accepts a <code>.tsv</code>, <code>.csv</code>, or <code>.txt</code> file containing Source and Target columns (with optional Weights, Z-scores, Signs, and cluster metadata/columns). The application builds the topology, queries the database for metadata, calculates a physics layout, configures the Z-Score slider if <code>Z_Score</code> values are present, and restores clusters with automatic <strong>ORA</strong> re-analysis when present.</li>
-                    <li><strong>Revert to Database:</strong> An active import displays its filename in the panel alongside an "✕" button. Clicking this button clears the imported data, resets in-memory clusters and regulation edges, and restores the reference network and global clusters from the database.</li>
+                    <li><strong>Load Layout JSON:</strong> Restores a network exported via the "Export Layout (.json)" function without recalculating the physics engine. Node types and aliases are hydrated on demand against the database even when the global network is not loaded. When cluster metadata is included, saved clusters are restored and automatically re-analyzed with <strong>ORA</strong> under their saved adjusted p-value threshold. When edge <code>z_score</code> values are present, the Z-Score slider adapts automatically to the imported network's range (default <code>1.00</code>).</li>
+                    <li><strong>Load Edges TSV:</strong> Accepts a <code>.tsv</code>, <code>.csv</code>, or <code>.txt</code> file containing Source and Target columns (with optional Weights, Z-scores, Signs, and cluster metadata/columns). The application builds the topology, resolves node types and aliases against the database on demand, calculates a physics layout, configures the Z-Score slider if <code>Z_Score</code> values are present, and restores clusters with automatic <strong>ORA</strong> re-analysis when present.</li>
+                    <li><strong>Imported Start Menu &amp; Clear Imports:</strong> Clicking <strong>Clear Canvas</strong> while viewing an imported network opens a dedicated Imported Network start menu (<code>Imported network ready &middot; X connected genes &middot; Y edges</code>) offering <strong>Show Global Network</strong> (reloads the full imported network and saved clusters), <strong>Filter Subnetwork</strong> (filters within the imported network), and <strong>Clear Imports</strong> (<em>Return to reference database</em>). Clicking <strong>Clear Imports</strong> or the <code>&times;</code> button next to an imported filename clears the imported data, resets clusters and regulation overlays, restores database Z-Score bounds, and returns immediately to the Reference Database start menu without forcing a global network reload.</li>
                 </ul>
             </details>
 
@@ -119,7 +204,7 @@
                 <summary>Coexpression</summary>
                 <p>The dataset comprises 1402 samples from photosynthetic tissues. Treatments include abiotic stress, physiological conditions, chemical applications, biotic stress, and genetic modifications. Genetic modifications involve mutations influencing chloroplast development.</p>
                 <p style="text-align: center;">
-                  <img src="figures/dataset_comp.png" alt="Overview of the transcriptomic dataset composition across 1402 curated samples." style="width: 70%;">
+                  <img src="figures/dataset_comp.png" alt="Overview of the transcriptomic dataset composition across 1402 curated samples." class="hp-figure-img" style="width: 70%;">
                 </p>
                 <p>The reference transcriptome and proteome for Oryza sativa subsp. japonica (genome assembly IRGSP-1.0) were used. Data was sourced from the following NCBI SRA BioProjects: PRJNA1219119, PRJNA609211, PRJNA1255502, PRJNA575016, PRJNA1073311, PRJNA753062, PRJNA890021, PRJNA917024, PRJNA1020267, PRJNA1293730, PRJNA933387, PRJNA350792, PRJNA1174730, PRJNA1198503, PRJNA1068025, PRJNA358135, PRJNA716196, PRJNA532802, PRJNA603205, PRJNA1120955, PRJNA1229755, PRJNA1148223, PRJNA1067293, PRJNA1234113, PRJNA1234517, PRJNA730675, PRJEB64872, PRJNA1036792, PRJNA1121593, PRJNA751936, PRJNA1011474, PRJNA802358, PRJNA894465, PRJNA1019094, PRJNA741871, PRJNA430015, PRJNA601442, PRJNA450806, PRJNA811347, PRJNA1141930, PRJNA1260801, PRJNA1067651, PRJNA790476, PRJNA767196, PRJNA386172, PRJNA609653, PRJNA631179, PRJNA1010774, PRJNA408068, and PRJNA560146.</p>
                 <p>RNA-seq data processing was executed using a standard pipeline. Read trimming and quality filtering were performed applying a sliding window size of 4 and a mean quality threshold of 20. Transcript quantification was carried out with 100 bootstrap samples, and quality control metrics were aggregated. BioProjects exhibiting a mean sample alignment rate below 60% were excluded. Transcript abundances were aggregated into gene counts, and data was normalized to generate Variance Stabilizing Transformation (VST) matrices. Prior to network inference, genes were filtered to retain those maintaining a minimum count of 10 in at least 10% of the dataset, with a cross-dataset variance of ≥ 0.5.</p>
@@ -165,9 +250,9 @@
                 </table>
                 </div>
                 <p>Network saturation analysis evaluated the macro-averaged AUROC across dataset subsets of varying BioProject counts. The macro-averaged AUROC reached a performance plateau at 20 BioProjects for GO and MapMan annotations.</p>
-                <p style="text-align: center;">
-                  <img src="figures/violin_half.png" alt="Distributional variance of macro-averaged AUROC" style="width: 49%;">
-                  <img src="figures/sat_auroc.png" alt="Network performance saturation analysis." style="width: 49%;">
+                <p class="hp-figure-pair">
+                  <img src="figures/violin_half.png" alt="Distributional variance of macro-averaged AUROC" class="hp-figure-img" style="width: 48%;">
+                  <img src="figures/sat_auroc.png" alt="Network performance saturation analysis." class="hp-figure-img" style="width: 48%;">
                 </p>
             </details>
 
@@ -216,7 +301,7 @@
                 <summary>Database Statistics</summary>
                 <p>The data is stored in a Neo4j graph database centered on <code>Gene</code> nodes connected to annotation metadata, ontology hierarchies (<code>MapMan</code> <code>SUBCATEGORY_OF</code>; <code>GOTerm</code> <code>IS_A</code> and <code>PART_OF</code>, summarized as <code>SUBCATEGORY</code> in the schematic below), precomputed global <code>Cluster</code> nodes (<code>BELONGS_TO_CLUSTER</code> and <code>ENRICHED_IN</code>, shown as dashed <code>IS_ENRICHED</code> links), and self-referential coexpression and regulatory edges.</p>
                 <p style="text-align: center; margin: 16px 0;">
-                  <img src="figures/db_structure.svg" alt="Node and edge structure of the Neo4j Database." style="width: 55%; display: block; margin: 0 auto;">
+                  <img src="figures/db_structure.svg" alt="Node and edge structure of the Neo4j Database." class="hp-figure-img hp-figure-svg" style="width: 55%; display: block; margin: 0 auto;">
                 </p>
 
                 <p><strong>Node Statistics</strong> <em>(164,776 total nodes; 21,169 <code>Gene</code> nodes connected in the global coexpression network)</em></p>
@@ -293,10 +378,12 @@
         </div>
 
         <footer>
-            <img src="figures/fct_logo.png" alt="FCT Logo">
-            <img src="figures/gplants_logo.png" alt="GPlantS Logo">
-            <img src="figures/itqb_logo.png" alt="ITQB Logo">
-            <img src="figures/fct_nova_logo.png" alt="FCT NOVA Logo">
+            <div class="footer-logos">
+                <img src="figures/fct_logo.png" alt="FCT Logo">
+                <img src="figures/gplants_logo.png" alt="GPlantS Logo">
+                <img src="figures/itqb_logo.png" alt="ITQB Logo">
+                <img src="figures/fct_nova_logo.png" alt="FCT NOVA Logo">
+            </div>
         </footer>
 
     </div>

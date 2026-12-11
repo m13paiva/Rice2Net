@@ -16,6 +16,7 @@ window.importJSON = function (input) {
   const loader = document.getElementById("loader");
   const progressBar = document.getElementById("progress-bar");
 
+  if (document.body && document.body.classList) document.body.classList.add("is-loading");
   loader.style.display = "block";
   document.getElementById("loader-text").innerText = "IMPORTING NETWORK LAYOUT... 0%";
   if (progressBar) progressBar.style.width = "0%";
@@ -29,6 +30,12 @@ window.importJSON = function (input) {
           throw new Error("Invalid JSON structure");
 
         window.IS_IMPORTED_NETWORK = true;
+        window.IS_GLOBAL_LOADED = false;
+        window.IS_FILTERED_NETWORK = false;
+        window.HAS_LOADED_NETWORK = true;
+        if (typeof window.setEmptyCanvasVisible === "function") {
+          window.setEmptyCanvasVisible(false);
+        }
         if (typeof VISIBILITY_STATE !== "undefined") {
           VISIBILITY_STATE.Rogue = 0;
         }
@@ -140,16 +147,21 @@ window.importJSON = function (input) {
         }
 
         if (loader) loader.style.display = "none";
+        if (document.body && document.body.classList) document.body.classList.remove("is-loading");
         finishSetup(true);
 
         // Automatically restore saved clusters and run ORA-only re-analysis
-        if (
+        RAW_DATA.importedClusterBundle =
           json.clusters &&
           Array.isArray(json.clusters.items) &&
-          json.clusters.items.length > 0 &&
+          json.clusters.items.length > 0
+            ? json.clusters
+            : null;
+        if (
+          RAW_DATA.importedClusterBundle &&
           typeof window.loadImportedClustersAndRunOra === "function"
         ) {
-          await window.loadImportedClustersAndRunOra(json.clusters);
+          await window.loadImportedClustersAndRunOra(RAW_DATA.importedClusterBundle);
         }
 
         if (typeof window.showDemoImportNotice === "function") {
@@ -158,6 +170,7 @@ window.importJSON = function (input) {
       } catch (err) {
         alert("Error importing JSON: " + err.message);
         loader.style.display = "none";
+        if (document.body && document.body.classList) document.body.classList.remove("is-loading");
       }
     };
     reader.readAsText(input.files[0]);
@@ -175,6 +188,7 @@ window.importEdges = function (input) {
   const loader = document.getElementById("loader");
   const progressBar = document.getElementById("progress-bar");
 
+  if (document.body && document.body.classList) document.body.classList.add("is-loading");
   loader.style.display = "block";
   document.getElementById("loader-text").innerText = "IMPORTING EDGE TABLE... 0%";
   if (progressBar) progressBar.style.width = "0%";
@@ -185,30 +199,6 @@ window.importEdges = function (input) {
       document.getElementById("loader-text").innerText = "BUILDING NETWORK GRAPH... 50%";
       if (progressBar) progressBar.style.width = "50%";
       await sleep(10);
-
-      window.IS_IMPORTED_NETWORK = true;
-      if (typeof VISIBILITY_STATE !== "undefined") {
-        VISIBILITY_STATE.Rogue = 0;
-      }
-      if (typeof window.resetClustersState === "function") {
-        window.resetClustersState();
-      }
-      window.CLUSTERS_ENABLED = false;
-      if (typeof window.clearPromoterMotifAnalysis === "function") {
-        window.clearPromoterMotifAnalysis(true);
-      } else {
-        VISIBILITY_STATE.EdgeBoth = 0;
-      }
-      if (typeof window.updateClusterAvailability === "function") window.updateClusterAvailability();
-
-      const nameDisplay = document.getElementById('import-edges-name');
-      const infoDisplay = document.getElementById('import-edges-info');
-      if (nameDisplay && infoDisplay) {
-          nameDisplay.innerText = fileName;
-          infoDisplay.style.display = 'flex';
-      }
-      const jsonInfo = document.getElementById('import-json-info');
-      if (jsonInfo) jsonInfo.style.display = 'none';
 
       const text = e.target.result;
       const rawLines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
@@ -251,6 +241,7 @@ window.importEdges = function (input) {
       if (lines.length === 0) {
         alert("No valid edges found.");
         loader.style.display = "none";
+        if (document.body && document.body.classList) document.body.classList.remove("is-loading");
         return;
       }
 
@@ -407,8 +398,39 @@ window.importEdges = function (input) {
       if (newEdges.length === 0) {
         alert("No valid edges found.");
         loader.style.display = "none";
+        if (document.body && document.body.classList) document.body.classList.remove("is-loading");
         return;
       }
+
+      window.IS_IMPORTED_NETWORK = true;
+      window.IS_GLOBAL_LOADED = false;
+      window.IS_FILTERED_NETWORK = false;
+      window.HAS_LOADED_NETWORK = true;
+      if (typeof window.setEmptyCanvasVisible === "function") {
+        window.setEmptyCanvasVisible(false);
+      }
+      if (typeof VISIBILITY_STATE !== "undefined") {
+        VISIBILITY_STATE.Rogue = 0;
+      }
+      if (typeof window.resetClustersState === "function") {
+        window.resetClustersState();
+      }
+      window.CLUSTERS_ENABLED = false;
+      if (typeof window.clearPromoterMotifAnalysis === "function") {
+        window.clearPromoterMotifAnalysis(true);
+      } else {
+        VISIBILITY_STATE.EdgeBoth = 0;
+      }
+      if (typeof window.updateClusterAvailability === "function") window.updateClusterAvailability();
+
+      const nameDisplay = document.getElementById('import-edges-name');
+      const infoDisplay = document.getElementById('import-edges-info');
+      if (nameDisplay && infoDisplay) {
+          nameDisplay.innerText = fileName;
+          infoDisplay.style.display = 'flex';
+      }
+      const jsonInfo = document.getElementById('import-json-info');
+      if (jsonInfo) jsonInfo.style.display = 'none';
 
       nodes = Array.from(nodeSet).map((id) => ({
         id: id,
@@ -464,22 +486,28 @@ window.importEdges = function (input) {
           genes: Array.from(c.genes),
         }));
 
+      if (document.body && document.body.classList) document.body.classList.remove("is-loading");
       startCalculation(true);
 
+      RAW_DATA.importedClusterBundle =
+        importedItems.length > 0
+          ? {
+              pvalThreshold: (importedClusterMeta && importedClusterMeta.pvalThreshold) || 0.05,
+              backgroundMode: (importedClusterMeta && importedClusterMeta.backgroundMode) || "global",
+              annotatedOnly:
+                importedClusterMeta && importedClusterMeta.annotatedOnly !== undefined
+                  ? importedClusterMeta.annotatedOnly
+                  : true,
+              markovTime: (importedClusterMeta && importedClusterMeta.markovTime) || null,
+              items: importedItems,
+            }
+          : null;
+
       if (
-        importedItems.length > 0 &&
+        RAW_DATA.importedClusterBundle &&
         typeof window.loadImportedClustersAndRunOra === "function"
       ) {
-        window.loadImportedClustersAndRunOra({
-          pvalThreshold: (importedClusterMeta && importedClusterMeta.pvalThreshold) || 0.05,
-          backgroundMode: (importedClusterMeta && importedClusterMeta.backgroundMode) || "global",
-          annotatedOnly:
-            importedClusterMeta && importedClusterMeta.annotatedOnly !== undefined
-              ? importedClusterMeta.annotatedOnly
-              : true,
-          markovTime: (importedClusterMeta && importedClusterMeta.markovTime) || null,
-          items: importedItems,
-        });
+        window.loadImportedClustersAndRunOra(RAW_DATA.importedClusterBundle);
       }
 
       if (typeof window.showDemoImportNotice === "function") {
@@ -567,7 +595,26 @@ window.importEdges = function (input) {
  * @param {Array<string>} affectedIds - Node IDs allowed to move.
  */
 window.runLocalPhysics = function (affectedIds) {
-  if (!simulation) return;
+  if (!simulation) {
+    if (
+      typeof d3 === "undefined" ||
+      !Array.isArray(nodes) ||
+      nodes.length === 0 ||
+      (typeof window.isHeavyGraph === "function" && window.isHeavyGraph())
+    ) {
+      return;
+    }
+    const w = typeof width !== "undefined" ? width : window.innerWidth || 1000;
+    const h = typeof height !== "undefined" ? height : window.innerHeight || 1000;
+    simulation = d3
+      .forceSimulation(nodes)
+      .randomSource(random)
+      .force("charge", d3.forceManyBody())
+      .force("link", d3.forceLink(links).id((d) => d.id))
+      .force("collide", d3.forceCollide())
+      .force("radial", d3.forceRadial(0, w / 2, h / 2));
+    simulation.stop();
+  }
 
   const affectedSet = new Set(affectedIds);
 

@@ -18,10 +18,6 @@ function initZScoreControls() {
       "data-tooltip",
       "Minimum edge Z-score kept in the network and used when filtering or expanding."
     );
-    container.style.marginTop = "15px";
-    container.style.paddingTop = "10px";
-    container.style.borderTop = "1px solid #444";
-    container.style.pointerEvents = "auto";
     container.style.display = ZSCORE_STATE.enabled ? "block" : "none";
 
     const initMin = ZSCORE_STATE.min;
@@ -29,13 +25,13 @@ function initZScoreControls() {
     const initVal = ZSCORE_STATE.enabled ? ZSCORE_STATE.threshold : DEFAULT_ZSCORE_THRESHOLD;
 
     container.innerHTML = `
-      <div style="font-size:0.85rem; color:#bbb; margin-bottom:5px; display:flex; justify-content:space-between;">
+      <div class="zscore-header">
         <span>Z-SCORE THRESHOLD</span>
-        <span id="zscore-val-display" style="color:#fff;">${Number(initVal).toFixed(2)}</span>
+        <span id="zscore-val-display">${Number(initVal).toFixed(2)}</span>
       </div>
-      <div style="display:flex; gap:10px; align-items:center;">
+      <div class="zscore-inputs-row">
         <input type="range" id="zscore-slider" min="${initMin}" max="${initMax}" step="0.01" value="${initVal}" style="flex:1;">
-        <input type="number" id="zscore-number" min="${initMin}" max="${initMax}" step="0.01" value="${initVal}" style="width:68px; background:#222; border:1px solid #555; color:#eee; padding:2px 4px; border-radius:3px;">
+        <input type="number" id="zscore-number" min="${initMin}" max="${initMax}" step="0.01" value="${initVal}">
       </div>
     `;
 
@@ -56,7 +52,7 @@ function initZScoreControls() {
 
     function applyThreshold(v) {
       ZSCORE_STATE.threshold = v;
-      if (typeof window.applyEdgeFilter === "function") {
+      if (window.HAS_LOADED_NETWORK && typeof window.applyEdgeFilter === "function") {
         window.applyEdgeFilter();
       }
     }
@@ -171,6 +167,66 @@ window.configureZScoreBounds = function (edgeList, preferredThreshold = null) {
 };
 
 /**
+ * Configures the Z-Score slider bounds directly from lightweight backend metadata
+ * (used on empty-canvas startup before any network edges are loaded).
+ * @param {Object|null} meta - Metadata from /api/network/meta.
+ * @param {number|null} preferredThreshold - Optional threshold override.
+ * @returns {boolean} True if Z-Score filtering is enabled.
+ */
+window.configureZScoreBoundsFromMeta = function (meta, preferredThreshold = null) {
+  initZScoreControls();
+
+  const container = document.getElementById("zscore-control-container");
+  const slider = document.getElementById("zscore-slider");
+  const number = document.getElementById("zscore-number");
+  const display = document.getElementById("zscore-val-display");
+
+  if (!meta || !meta.hasZScore) {
+    ZSCORE_STATE.enabled = false;
+    ZSCORE_STATE.min = 0;
+    ZSCORE_STATE.max = 1;
+    ZSCORE_STATE.defaultThreshold = DEFAULT_ZSCORE_THRESHOLD;
+    ZSCORE_STATE.threshold = -Infinity;
+    if (container) container.style.display = "none";
+    return false;
+  }
+
+  const roundedMin = Number.isFinite(Number(meta.minZ)) ? Number(meta.minZ) : 0;
+  const rawMax = Number.isFinite(Number(meta.maxZ)) ? Number(meta.maxZ) : roundedMin + 1;
+  const effectiveMax = rawMax > roundedMin ? rawMax : roundedMin + 0.01;
+  const baseDefault = Number.isFinite(Number(meta.defaultThreshold))
+    ? Math.min(effectiveMax, Math.max(roundedMin, Number(meta.defaultThreshold)))
+    : Math.min(effectiveMax, Math.max(roundedMin, DEFAULT_ZSCORE_THRESHOLD));
+  const targetVal =
+    preferredThreshold !== null && Number.isFinite(Number(preferredThreshold))
+      ? Math.min(effectiveMax, Math.max(roundedMin, Number(preferredThreshold)))
+      : baseDefault;
+
+  ZSCORE_STATE.enabled = true;
+  ZSCORE_STATE.min = roundedMin;
+  ZSCORE_STATE.max = effectiveMax;
+  ZSCORE_STATE.defaultThreshold = baseDefault;
+  ZSCORE_STATE.threshold = targetVal;
+
+  if (container) container.style.display = "block";
+  if (slider) {
+    slider.min = String(roundedMin);
+    slider.max = String(effectiveMax);
+    slider.value = String(targetVal);
+  }
+  if (number) {
+    number.min = String(roundedMin);
+    number.max = String(effectiveMax);
+    number.value = String(targetVal);
+  }
+  if (display) {
+    display.innerText = targetVal.toFixed(2);
+  }
+
+  return true;
+};
+
+/**
  * Updates Z-Score threshold control values programmatically.
  * @param {number|string} val - Threshold score value.
  */
@@ -201,55 +257,71 @@ window.loadTargetFile = function (input) {
     const reader = new FileReader();
     reader.onload = function (e) {
       document.getElementById("target-input").value = e.target.result;
-      window.reapplyColors();
+      if (window.HAS_LOADED_NETWORK && typeof window.reapplyColors === "function") {
+        window.reapplyColors();
+      }
     };
     reader.readAsText(input.files[0]);
   }
 };
 
 document.getElementById("target-input").addEventListener("input", () => {
+  if (!window.HAS_LOADED_NETWORK) return;
   clearTimeout(highlightDebounce);
   highlightDebounce = setTimeout(window.reapplyColors, 500);
 });
 
 /**
- * Resets target gene inputs, Z-Score threshold (back to default), and subnetwork filters.
+ * Clears the active canvas and returns immediately to the start menu
+ * (Reference DB start menu normally, or Imported Network start menu when working with imports).
  */
-window.clearTargets = function () {
-  if (ZSCORE_STATE.enabled && typeof window.updateZScoreControlUI === "function") {
-    window.updateZScoreControlUI(ZSCORE_STATE.defaultThreshold);
-  }
-
-  document.getElementById("target-input").value = "";
-  document.getElementById("target-file").value = "";
-  document.getElementById("target-prune").checked = false;
-  document.getElementById("target-depth").value = 1;
-
-  if (RAW_DATA.workingLinks !== null || nodes.length < RAW_DATA.nodes.length) {
-    window.resetToFull();
-  } else if (ZSCORE_STATE.enabled && typeof window.applyEdgeFilter === "function") {
-    window.applyEdgeFilter();
-  } else {
-    window.reapplyColors();
+window.clearCanvas = function () {
+  if (typeof window.enterEmptyCanvas === "function") {
+    window.enterEmptyCanvas({
+      clearTargets: true,
+      preserveImport: Boolean(window.IS_IMPORTED_NETWORK),
+    });
   }
 };
 
-/**
- * Toggles application theme between dark and light modes.
- * @param {boolean} isLight - True if light mode selected.
- */
-window.toggleTheme = function (isLight) {
-  THEME = isLight ? "light" : "dark";
-  if (isLight) document.body.classList.add("light-mode");
-  else document.body.classList.remove("light-mode");
+// Keep legacy alias pointing to clearCanvas so no path forces a heavy global network reload
+window.clearTargets = window.clearCanvas;
 
-  const text = isLight ? "#000" : "#eee";
+/**
+ * Toggles application theme between dark and light modes, adapting UI chrome,
+ * homepage overlay, canvas, node types, and all cluster palettes.
+ * @param {boolean} isLight - True if light mode selected.
+ * @param {Object} [options] - Optional flags ({ manual: boolean }).
+ */
+window.toggleTheme = function (isLight, options = {}) {
+  const manual = Boolean(options && options.manual);
+  THEME = isLight ? "light" : "dark";
+
+  if (manual) {
+    window.RICE2NET_THEME_MANUAL = true;
+    try {
+      sessionStorage.setItem("rice2net-theme-override", THEME);
+    } catch (_) {}
+  }
+
+  if (typeof window.applyThemeClasses === "function") {
+    window.applyThemeClasses(THEME);
+  } else {
+    document.documentElement.classList.toggle("light-mode", isLight);
+    document.body.classList.toggle("light-mode", isLight);
+    const themeCheck = document.getElementById("theme-check");
+    if (themeCheck && themeCheck.checked !== isLight) {
+      themeCheck.checked = isLight;
+    }
+  }
+
+  // Clear any legacy inline color overrides so CSS tokens drive floating panels
   const statsEl = document.getElementById("stats");
-  if (statsEl) statsEl.style.color = text;
+  if (statsEl) statsEl.style.color = "";
   const legendEl = document.getElementById("legend");
-  if (legendEl) legendEl.style.color = text;
+  if (legendEl) legendEl.style.color = "";
   const lbl = document.getElementById("tt-label");
-  if (lbl) lbl.style.color = isLight ? "#000" : "#fff";
+  if (lbl) lbl.style.color = "";
 
   CONFIG.visuals.colors = isLight ? { ...LIGHT_PALETTE } : { ...DARK_PALETTE };
 
@@ -258,7 +330,9 @@ window.toggleTheme = function (isLight) {
     Array.isArray(CLUSTER_STATE.legend)
   ) {
     CLUSTER_STATE.legend.forEach((cluster, index) => {
-      if (!cluster.customColor) {
+      if (typeof window.resolveClusterColorForTheme === "function") {
+        cluster.color = window.resolveClusterColorForTheme(cluster, index, THEME);
+      } else if (!cluster.userPickedColor) {
         cluster.color =
           CONFIG.visuals.colors.Clusters[
             index % CONFIG.visuals.colors.Clusters.length
@@ -267,17 +341,49 @@ window.toggleTheme = function (isLight) {
     });
   }
 
-  if (typeof window.reapplyColors === "function") {
+  if (window.HAS_LOADED_NETWORK && typeof window.reapplyColors === "function") {
     window.reapplyColors();
-  } else {
+  } else if (typeof window.draw === "function") {
     requestAnimationFrame(window.draw);
   }
+
+  if (typeof window.refreshOraModalForTheme === "function") {
+    window.refreshOraModalForTheme();
+  }
+  if (typeof window.refreshDetailModalForTheme === "function") {
+    window.refreshDetailModalForTheme();
+  }
 };
+
+// Sync initial theme checkbox and subscribe to live OS/browser theme changes
+(function initSystemThemeSync() {
+  const themeCheck = document.getElementById("theme-check");
+  if (themeCheck) {
+    themeCheck.checked = THEME === "light";
+  }
+  if (typeof window.applyThemeClasses === "function") {
+    window.applyThemeClasses(THEME);
+  }
+
+  if (window.matchMedia) {
+    const mq = window.matchMedia("(prefers-color-scheme: light)");
+    const onSchemeChange = (e) => {
+      if (window.RICE2NET_THEME_MANUAL) return;
+      window.toggleTheme(Boolean(e.matches), { manual: false });
+    };
+    if (typeof mq.addEventListener === "function") {
+      mq.addEventListener("change", onSchemeChange);
+    } else if (typeof mq.addListener === "function") {
+      mq.addListener(onSchemeChange);
+    }
+  }
+})();
 
 /**
  * Triggers a fresh layout recalculation from initial node positions.
  */
 window.recalculateStatic = function () {
+  if (!nodes || nodes.length === 0) return;
   rng = mulberry32(_seed);
   nodes.forEach((n) => {
     n.x = undefined;

@@ -29,8 +29,105 @@ const DOMAIN_TO_SOURCE = {
   "GO:CC": "GO:CC",
 };
 
-// Memoized Neo4j annotation index promise
+// Memoized Neo4j annotation index promise & global network background gene sets by Z-Score
 let cachedIndexPromise = null;
+let cachedDbMinZPromise = null;
+const globalGenesByThresholdCache = new Map();
+
+async function getDbMinZScore(driver) {
+  if (!cachedDbMinZPromise) {
+    cachedDbMinZPromise = (async () => {
+      const session = driver.session({ defaultAccessMode: neo4j.session.READ });
+      try {
+        const res = await session.run(`
+          MATCH ()-[r:INTERACTS_WITH]->()
+          RETURN min(r.z_score) AS minZ
+        `);
+        const raw = res.records[0] ? res.records[0].get("minZ") : null;
+        return raw !== null && raw !== undefined && Number.isFinite(Number(raw))
+          ? Number(raw)
+          : null;
+      } finally {
+        await session.close();
+      }
+    })().catch((err) => {
+      cachedDbMinZPromise = null;
+      throw err;
+    });
+  }
+  return cachedDbMinZPromise;
+}
+
+/**
+ * Returns a cached Set of canonical gene IDs connected by at least one INTERACTS_WITH edge
+ * meeting the requested Z-Score threshold (or all connected genes when minZ is null / <= DB minZ).
+ */
+async function getGlobalNetworkGenes(driver, zScoreThreshold = null) {
+  const parsedMinZ =
+    zScoreThreshold !== null &&
+    zScoreThreshold !== undefined &&
+    zScoreThreshold !== "" &&
+    Number.isFinite(Number(zScoreThreshold))
+      ? Number(zScoreThreshold)
+      : null;
+
+  const dbMinZ = await getDbMinZScore(driver);
+  const effectiveAll =
+    parsedMinZ === null || (dbMinZ !== null && parsedMinZ <= dbMinZ + 1e-9);
+  const cacheKey = effectiveAll ? "ALL" : parsedMinZ.toFixed(4);
+
+  if (globalGenesByThresholdCache.has(cacheKey)) {
+    return globalGenesByThresholdCache.get(cacheKey);
+  }
+
+  const promise = (async () => {
+    const session = driver.session({ defaultAccessMode: neo4j.session.READ });
+    try {
+      const geneSet = new Set();
+      if (effectiveAll) {
+        const res = await session.run(`
+          MATCH (g:Gene)
+          WHERE EXISTS { (g)-[:INTERACTS_WITH]-() }
+          RETURN g.id AS id
+        `);
+        for (const r of res.records) {
+          const id = r.get("id");
+          if (id) geneSet.add(String(id).trim());
+        }
+      } else {
+        const res = await session.run(
+          `
+          MATCH (a:Gene)-[r:INTERACTS_WITH]->(b:Gene)
+          WHERE r.z_score >= $minZ
+          RETURN a.id AS a, b.id AS b
+          `,
+          { minZ: parsedMinZ }
+        );
+        for (const r of res.records) {
+          const a = r.get("a");
+          const b = r.get("b");
+          if (a) geneSet.add(String(a).trim());
+          if (b) geneSet.add(String(b).trim());
+        }
+      }
+      return geneSet;
+    } finally {
+      await session.close();
+    }
+  })().catch((err) => {
+    globalGenesByThresholdCache.delete(cacheKey);
+    throw err;
+  });
+
+  if (globalGenesByThresholdCache.size >= 32) {
+    const oldestKey = globalGenesByThresholdCache.keys().next().value;
+    if (oldestKey !== undefined && oldestKey !== "ALL") {
+      globalGenesByThresholdCache.delete(oldestKey);
+    }
+  }
+  globalGenesByThresholdCache.set(cacheKey, promise);
+  return promise;
+}
 
 function normalizeKey(val) {
   return String(val || "").trim().toLowerCase();
@@ -776,6 +873,16 @@ async function runCommunityDiscovery(driver, payload) {
   const globalBackground = Array.isArray(payload.globalBackground)
     ? payload.globalBackground
     : [];
+  const rawZScoreThreshold =
+    payload.zScoreThreshold !== undefined &&
+    payload.zScoreThreshold !== null &&
+    payload.zScoreThreshold !== ""
+      ? Number(payload.zScoreThreshold)
+      : null;
+  const zScoreThreshold =
+    rawZScoreThreshold !== null && Number.isFinite(rawZScoreThreshold)
+      ? rawZScoreThreshold
+      : null;
 
   if (visibleNodes.length < 2 || visibleEdges.length < 1) {
     throw Object.assign(
@@ -802,11 +909,27 @@ async function runCommunityDiscovery(driver, payload) {
     );
   }
 
-  // Run annotation index loading (cached) and Infomap clustering in parallel!
-  const [index, infomapRes] = await Promise.all([
+  // Run annotation index loading (cached), optional server-side global background resolution, and Infomap in parallel
+  const needsServerGlobalBg =
+    backgroundMode === "global" && globalBackground.length === 0;
+  const [index, infomapRes, serverGlobalBgSet] = await Promise.all([
     getAnnotationIndex(driver),
     runInfomap(visibleNodes, visibleEdges, markovTime),
+    needsServerGlobalBg
+      ? getGlobalNetworkGenes(driver, zScoreThreshold)
+      : Promise.resolve(null),
   ]);
+
+  const effectiveGlobalBackground = needsServerGlobalBg
+    ? Array.from(serverGlobalBgSet || [])
+    : globalBackground;
+
+  if (backgroundMode === "global" && effectiveGlobalBackground.length < 2) {
+    throw Object.assign(
+      new Error("No connected genes found in the global network at the current Z-Score threshold."),
+      { statusCode: 400 }
+    );
+  }
 
   const tOraStart = Date.now();
   const oraRes = runOraAcrossModules(
@@ -814,7 +937,7 @@ async function runCommunityDiscovery(driver, payload) {
     {
       backgroundMode,
       customBackground,
-      globalBackground,
+      globalBackground: effectiveGlobalBackground,
       annotatedOnly,
       pvalThreshold,
     },
@@ -868,6 +991,16 @@ async function runOraForClusters(driver, payload) {
   const globalBackground = Array.isArray(payload.globalBackground)
     ? payload.globalBackground
     : [];
+  const rawZScoreThreshold =
+    payload.zScoreThreshold !== undefined &&
+    payload.zScoreThreshold !== null &&
+    payload.zScoreThreshold !== ""
+      ? Number(payload.zScoreThreshold)
+      : null;
+  const zScoreThreshold =
+    rawZScoreThreshold !== null && Number.isFinite(rawZScoreThreshold)
+      ? rawZScoreThreshold
+      : null;
 
   if (inputClusters.length === 0) {
     return {
@@ -890,7 +1023,17 @@ async function runOraForClusters(driver, payload) {
     );
   }
 
-  const index = await getAnnotationIndex(driver);
+  const needsServerGlobalBg =
+    backgroundMode === "global" && globalBackground.length === 0;
+  const [index, serverGlobalBgSet] = await Promise.all([
+    getAnnotationIndex(driver),
+    needsServerGlobalBg
+      ? getGlobalNetworkGenes(driver, zScoreThreshold)
+      : Promise.resolve(null),
+  ]);
+  const effectiveGlobalBackground = needsServerGlobalBg
+    ? Array.from(serverGlobalBgSet || [])
+    : globalBackground;
   const tOraStart = Date.now();
 
   // Build synthetic Infomap-like module list with unique numeric moduleIds
@@ -904,7 +1047,7 @@ async function runOraForClusters(driver, payload) {
     {
       backgroundMode,
       customBackground,
-      globalBackground,
+      globalBackground: effectiveGlobalBackground,
       annotatedOnly,
       pvalThreshold,
     },
@@ -966,12 +1109,32 @@ async function getOverlapGenesForTerm(driver, payload) {
     ? payload.backgroundMode
     : "network";
   const backgroundGenes = Array.isArray(payload.backgroundGenes) ? payload.backgroundGenes : [];
+  const rawZScoreThreshold =
+    payload.zScoreThreshold !== undefined &&
+    payload.zScoreThreshold !== null &&
+    payload.zScoreThreshold !== ""
+      ? Number(payload.zScoreThreshold)
+      : null;
+  const zScoreThreshold =
+    rawZScoreThreshold !== null && Number.isFinite(rawZScoreThreshold)
+      ? rawZScoreThreshold
+      : null;
 
   if (!SOURCES.includes(source) || !termId) {
     return { genes: [], geneInfo: [] };
   }
 
-  const index = await getAnnotationIndex(driver);
+  const needsServerGlobalBg =
+    backgroundMode === "global" && backgroundGenes.length === 0;
+  const [index, serverGlobalBgSet] = await Promise.all([
+    getAnnotationIndex(driver),
+    needsServerGlobalBg
+      ? getGlobalNetworkGenes(driver, zScoreThreshold)
+      : Promise.resolve(null),
+  ]);
+  const effectiveBackgroundGenes = needsServerGlobalBg
+    ? Array.from(serverGlobalBgSet || [])
+    : backgroundGenes;
   const ns = index.namespaces[source];
   const termSet = ns && ns.termToGenes.get(termId);
   if (!termSet || termSet.size === 0) {
@@ -990,16 +1153,18 @@ async function getOverlapGenesForTerm(driver, payload) {
     };
   };
 
-  // Optional custom background restriction
+  // Optional custom / global background restriction
   let customBgCanonSet = null;
-  if (backgroundMode === "custom" && backgroundGenes.length > 0) {
+  if (backgroundMode === "custom" && effectiveBackgroundGenes.length > 0) {
     customBgCanonSet = new Set();
-    for (let i = 0; i < backgroundGenes.length; i++) {
-      const tok = String(backgroundGenes[i] || "").trim();
+    for (let i = 0; i < effectiveBackgroundGenes.length; i++) {
+      const tok = String(effectiveBackgroundGenes[i] || "").trim();
       if (!tok) continue;
       const canon = resolveGeneId(tok, index) || tok;
       customBgCanonSet.add(canon);
     }
+  } else if (backgroundMode === "global" && serverGlobalBgSet && serverGlobalBgSet.size > 0) {
+    customBgCanonSet = serverGlobalBgSet;
   }
 
   const seenCanon = new Set();
@@ -1007,7 +1172,7 @@ async function getOverlapGenesForTerm(driver, payload) {
   const geneInfo = [];
 
   if (mode === "term") {
-    if (backgroundMode === "none" || backgroundGenes.length === 0) {
+    if (backgroundMode === "none" || effectiveBackgroundGenes.length === 0) {
       termSet.forEach((canon) => {
         if (seenCanon.has(canon)) return;
         seenCanon.add(canon);
@@ -1015,8 +1180,8 @@ async function getOverlapGenesForTerm(driver, payload) {
         geneInfo.push(buildInfo(canon, canon));
       });
     } else {
-      for (let i = 0; i < backgroundGenes.length; i++) {
-        const gid = String(backgroundGenes[i] || "").trim();
+      for (let i = 0; i < effectiveBackgroundGenes.length; i++) {
+        const gid = String(effectiveBackgroundGenes[i] || "").trim();
         if (!gid) continue;
         const canon = resolveGeneId(gid, index) || gid;
         if (seenCanon.has(canon) || !termSet.has(canon)) continue;
@@ -1052,6 +1217,7 @@ module.exports = {
   runCommunityDiscovery,
   runOraForClusters,
   getOverlapGenesForTerm,
+  getGlobalNetworkGenes,
   runInfomap,
   runOraAcrossModules,
   hypergeomUpperTail,

@@ -16,6 +16,7 @@
   let isOraModalOpen = false;
   let lastCustomBackground = [];
   let lastGlobalBackground = [];
+  let lastGlobalZScoreThreshold = null;
   let lastVisibleBackgroundNodes = [];
   let oraGenesPopupState = null; // { title, subtitle, filenameBase, items, filterText, notice }
   let isInspectingGeneFromPopup = false;
@@ -95,6 +96,9 @@
   }
 
   function pickClusterColor(index) {
+    if (typeof window.resolveClusterColorForTheme === "function") {
+      return window.resolveClusterColorForTheme(null, index, THEME);
+    }
     const palette =
       (CONFIG &&
         CONFIG.visuals &&
@@ -103,7 +107,7 @@
       [];
     if (index < palette.length) return palette[index];
     const hue = Math.round(((index * 137.508) + 25) % 360);
-    const light = THEME === "light" ? 42 : 58;
+    const light = THEME === "light" ? 36 : 58;
     return hslToHex(hue, 78, light);
   }
 
@@ -153,6 +157,22 @@
         : `Visible network (${(bg.rawBackgroundSize || 0).toLocaleString()} genes)`;
     const scopeLabel = bg.annotatedOnly ? "annotated only" : "all genes";
     return `${modeLabel}, ${scopeLabel}`;
+  }
+
+  function getCurrentZScoreThresholdOrNull() {
+    if (
+      typeof ZSCORE_STATE !== "undefined" &&
+      ZSCORE_STATE.enabled &&
+      Number.isFinite(Number(ZSCORE_STATE.threshold))
+    ) {
+      return Number(ZSCORE_STATE.threshold);
+    }
+    return null;
+  }
+
+  function shouldUseServerGlobalBackground() {
+    const isHttp = !window.RICE2NET_API || window.RICE2NET_API.getMode() === "http";
+    return Boolean(!window.IS_IMPORTED_NETWORK && !window.IS_GLOBAL_LOADED && isHttp);
   }
 
   /**
@@ -332,6 +352,9 @@
 
     let customBackground = [];
     let globalBackground = [];
+    const currentZScoreThreshold = getCurrentZScoreThresholdOrNull();
+    const useServerGlobalBg = backgroundMode === "global" && shouldUseServerGlobalBackground();
+
     if (backgroundMode === "custom") {
       const rawText = bgCustomInput ? bgCustomInput.value : "";
       customBackground = window.parseRawTargets
@@ -347,8 +370,17 @@
         );
         return;
       }
-    } else if (backgroundMode === "global") {
-      globalBackground = extractGlobalNetworkGenesAtCurrentZScore();
+    } else if (backgroundMode === "global" && !useServerGlobalBg) {
+      if (
+        !window.IS_IMPORTED_NETWORK &&
+        !window.IS_GLOBAL_LOADED &&
+        window.RICE2NET_API &&
+        typeof window.RICE2NET_API.getGlobalNetworkGenes === "function"
+      ) {
+        globalBackground = await window.RICE2NET_API.getGlobalNetworkGenes(currentZScoreThreshold);
+      } else {
+        globalBackground = extractGlobalNetworkGenesAtCurrentZScore();
+      }
       if (globalBackground.length < 2) {
         window.updateCommunityDiscoverySummary(
           "No connected genes found in the global network at the current Z-Score threshold.",
@@ -392,6 +424,7 @@
         backgroundMode,
         customBackground,
         globalBackground,
+        zScoreThreshold: useServerGlobalBg ? currentZScoreThreshold : null,
         annotatedOnly,
         pvalThreshold,
       });
@@ -407,6 +440,7 @@
       CLUSTER_STATE.lastStats = response.stats || null;
       lastCustomBackground = backgroundMode === "custom" ? [...customBackground] : [];
       lastGlobalBackground = backgroundMode === "global" ? [...globalBackground] : [];
+      lastGlobalZScoreThreshold = backgroundMode === "global" ? currentZScoreThreshold : null;
       lastVisibleBackgroundNodes = [...visibleNodes];
 
       discovered.forEach((c, idx) => {
@@ -417,7 +451,10 @@
           moduleId: c.moduleId,
           name: c.name || `Cluster ${idx + 1}`,
           color,
+          baseColor: null,
           customColor: false,
+          userPickedColor: false,
+          pickedInTheme: null,
           count: Array.isArray(c.genes) ? c.genes.length : c.size || 0,
           genes: Array.isArray(c.genes) ? c.genes.map(String) : [],
           topTerm: c.topTerm || null,
@@ -543,7 +580,11 @@
     clusterBundle.items.forEach((raw, idx) => {
       const id = String(raw.id || `imp_${idx + 1}`);
       const name = String(raw.name || `Cluster ${idx + 1}`).trim();
-      const color = raw.color || pickClusterColor(idx);
+      const baseColor = raw.color ? String(raw.color).trim() : null;
+      const color =
+        typeof window.resolveClusterColorForTheme === "function"
+          ? window.resolveClusterColorForTheme({ baseColor, userPickedColor: false }, idx, THEME)
+          : baseColor || pickClusterColor(idx);
       const geneSet = new Set();
       (raw.genes || []).forEach((g) => {
         const key = String(g || "").trim().toLowerCase();
@@ -559,7 +600,10 @@
         id,
         name,
         color,
-        customColor: true,
+        baseColor,
+        customColor: Boolean(baseColor),
+        userPickedColor: false,
+        pickedInTheme: null,
         count: geneList.length,
         genes: geneList,
         topTerm: null,
@@ -682,7 +726,10 @@
     const cluster = CLUSTER_STATE.byId.get(id);
     if (!cluster || !hexColor) return;
     cluster.color = String(hexColor);
+    cluster.baseColor = String(hexColor);
     cluster.customColor = true;
+    cluster.userPickedColor = true;
+    cluster.pickedInTheme = THEME;
 
     document
       .querySelectorAll(`[data-cluster-color-id="${id}"]`)
@@ -828,6 +875,28 @@
             ? lastVisibleBackgroundNodes
             : extractVisibleSubgraph().visibleNodes;
 
+        const mergeUseServerGlobalBg =
+          backgroundMode === "global" && shouldUseServerGlobalBackground();
+        const mergeZScoreThreshold =
+          lastGlobalZScoreThreshold !== null
+            ? lastGlobalZScoreThreshold
+            : getCurrentZScoreThresholdOrNull();
+        let mergeGlobalBg = [];
+        if (backgroundMode === "global" && !mergeUseServerGlobalBg) {
+          if (lastGlobalBackground.length > 0) {
+            mergeGlobalBg = lastGlobalBackground;
+          } else if (
+            !window.IS_IMPORTED_NETWORK &&
+            !window.IS_GLOBAL_LOADED &&
+            window.RICE2NET_API &&
+            typeof window.RICE2NET_API.getGlobalNetworkGenes === "function"
+          ) {
+            mergeGlobalBg = await window.RICE2NET_API.getGlobalNetworkGenes(mergeZScoreThreshold);
+          } else {
+            mergeGlobalBg = extractGlobalNetworkGenesAtCurrentZScore();
+          }
+        }
+
         const oraPayload = {
           nodes: visibleNodes,
           clusters: [
@@ -841,12 +910,8 @@
           ],
           backgroundMode,
           customBackground: backgroundMode === "custom" ? lastCustomBackground : [],
-          globalBackground:
-            backgroundMode === "global"
-              ? lastGlobalBackground.length > 0
-                ? lastGlobalBackground
-                : extractGlobalNetworkGenesAtCurrentZScore()
-              : [],
+          globalBackground: mergeGlobalBg,
+          zScoreThreshold: mergeUseServerGlobalBg ? mergeZScoreThreshold : null,
           annotatedOnly,
           pvalThreshold,
         };
@@ -1049,14 +1114,14 @@
     if (term.source && term.source.startsWith("GO:")) {
       return `<a href="https://www.ebi.ac.uk/QuickGO/term/${encodeURIComponent(
         term.termId
-      )}" target="_blank" style="color:#4db8ff; text-decoration:none; font-family:monospace;">${tid}</a>`;
+      )}" target="_blank" class="detail-link" style="font-family:monospace;">${tid}</a>`;
     }
     if (term.source === "KEGG" && term.termId) {
       return `<a href="https://www.genome.jp/entry/${encodeURIComponent(
         term.termId
-      )}" target="_blank" style="color:#4db8ff; text-decoration:none; font-family:monospace;">${tid}</a>`;
+      )}" target="_blank" class="detail-link" style="font-family:monospace;">${tid}</a>`;
     }
-    return `<span style="font-family:monospace; color:#4db8ff;">${tid}</span>`;
+    return `<span class="detail-code-accent">${tid}</span>`;
   }
 
   function buildNodeLookupMap() {
@@ -1100,7 +1165,7 @@
       .slice(0, 60)
       .map((gid) => {
         const display = formatGeneLabel(gid, nodeLookup, infoById.get(String(gid)));
-        return `<span title="${escapeHtml(gid)}" style="font-size:0.78rem; color:#4db8ff; cursor:pointer; margin-right:8px;" onclick="window.inspectGeneFromOra('${escapeHtml(
+        return `<span title="${escapeHtml(gid)}" class="detail-link" style="font-size:0.78rem; margin-right:8px;" onclick="window.inspectGeneFromOra('${escapeHtml(
           gid
         )}')">${escapeHtml(display)}</span>`;
       })
@@ -1130,26 +1195,44 @@
       const stats = CLUSTER_STATE.lastStats || {};
       const bgInfo = stats.background || {};
       const backgroundMode = bgInfo.mode || "global";
+      const termUseServerGlobalBg =
+        backgroundMode === "global" && shouldUseServerGlobalBackground();
+      const termZThreshold =
+        lastGlobalZScoreThreshold !== null
+          ? lastGlobalZScoreThreshold
+          : getCurrentZScoreThresholdOrNull();
+      let termBgGenes = [];
+      if (backgroundMode === "custom") {
+        termBgGenes = lastCustomBackground;
+      } else if (backgroundMode === "global" && !termUseServerGlobalBg) {
+        if (lastGlobalBackground.length > 0) {
+          termBgGenes = lastGlobalBackground;
+        } else if (
+          !window.IS_IMPORTED_NETWORK &&
+          !window.IS_GLOBAL_LOADED &&
+          window.RICE2NET_API &&
+          typeof window.RICE2NET_API.getGlobalNetworkGenes === "function"
+        ) {
+          termBgGenes = await window.RICE2NET_API.getGlobalNetworkGenes(termZThreshold);
+        } else {
+          termBgGenes = extractGlobalNetworkGenesAtCurrentZScore();
+        }
+      }
+
       const res = await window.RICE2NET_API.getTermGenes({
         source: term.source,
         termId: term.termId,
         mode: "overlap",
         clusterGenes: cluster.genes,
         backgroundMode,
-        backgroundGenes:
-          backgroundMode === "custom"
-            ? lastCustomBackground
-            : backgroundMode === "global"
-            ? lastGlobalBackground.length > 0
-              ? lastGlobalBackground
-              : extractGlobalNetworkGenesAtCurrentZScore()
-            : [],
+        backgroundGenes: termBgGenes,
+        zScoreThreshold: termUseServerGlobalBg ? termZThreshold : null,
       });
       term.genes = Array.isArray(res && res.genes) ? res.genes : [];
       if (Array.isArray(res && res.geneInfo)) term._geneInfo = res.geneInfo;
       targetDiv.innerHTML = renderGeneLinksHtml(term.genes, term._geneInfo);
     } catch (err) {
-      targetDiv.innerHTML = `<span style="color:#ff8a80; font-size:0.76rem;">Could not load overlap genes.</span>`;
+      targetDiv.innerHTML = `<span class="detail-status-error" style="font-size:0.76rem; padding:0;">Could not load overlap genes.</span>`;
     }
   };
 
@@ -1223,7 +1306,7 @@
           }</td></tr>`;
 
     const noticeHtml = st.notice
-      ? `<div style="font-size:0.78rem; padding:6px 10px; border-radius:4px; background:rgba(255,193,7,0.12); border:1px solid rgba(255,193,7,0.35); color:#ffd54f;">${escapeHtml(
+      ? `<div class="ora-notice-banner">${escapeHtml(
           st.notice
         )}</div>`
       : "";
@@ -1331,13 +1414,28 @@
     const backgroundMode = bgInfo.mode || "global";
 
     let backgroundGenes = [];
+    const popupUseServerGlobalBg =
+      backgroundMode === "global" && shouldUseServerGlobalBackground();
+    const popupZThreshold =
+      lastGlobalZScoreThreshold !== null
+        ? lastGlobalZScoreThreshold
+        : getCurrentZScoreThresholdOrNull();
+
     if (backgroundMode === "custom") {
       backgroundGenes = lastCustomBackground;
-    } else if (backgroundMode === "global") {
-      backgroundGenes =
-        lastGlobalBackground.length > 0
-          ? lastGlobalBackground
-          : extractGlobalNetworkGenesAtCurrentZScore();
+    } else if (backgroundMode === "global" && !popupUseServerGlobalBg) {
+      if (lastGlobalBackground.length > 0) {
+        backgroundGenes = lastGlobalBackground;
+      } else if (
+        !window.IS_IMPORTED_NETWORK &&
+        !window.IS_GLOBAL_LOADED &&
+        window.RICE2NET_API &&
+        typeof window.RICE2NET_API.getGlobalNetworkGenes === "function"
+      ) {
+        backgroundGenes = await window.RICE2NET_API.getGlobalNetworkGenes(popupZThreshold);
+      } else {
+        backgroundGenes = extractGlobalNetworkGenesAtCurrentZScore();
+      }
     } else if (backgroundMode === "network") {
       if (lastVisibleBackgroundNodes.length > 0) {
         backgroundGenes = lastVisibleBackgroundNodes;
@@ -1381,6 +1479,7 @@
         clusterGenes: cluster.genes,
         backgroundMode,
         backgroundGenes,
+        zScoreThreshold: popupUseServerGlobalBg ? popupZThreshold : null,
       });
 
       const nodeLookup = buildNodeLookupMap();
@@ -1750,7 +1849,7 @@
             <td>
               <div>${escapeHtml(t.name)}</div>
               <details style="margin:4px 0 0 0; padding:0; border:none;" ${onToggleAttr}>
-                <summary style="font-size:0.75rem; color:#888; margin:0; font-weight:normal;">Genes (${t.overlap})</summary>
+                <summary style="font-size:0.75rem; color:var(--text-subtle); margin:0; font-weight:normal; cursor:pointer;">Genes (${t.overlap})</summary>
                 <div class="ora-genes-slot" style="margin-top:4px; line-height:1.5; word-break:break-word;">${genesContent}</div>
               </details>
             </td>
@@ -1964,6 +2063,15 @@
     if (tooltip) tooltip.style.display = "none";
 
     renderOraModalContent();
+  };
+
+  window.refreshOraModalForTheme = function () {
+    if (isOraModalOpen && !isInspectingGeneFromPopup) {
+      renderOraModalContent();
+    }
+    if (oraGenesPopupState) {
+      renderOraGenesPopup();
+    }
   };
 
   // =========================================================================
