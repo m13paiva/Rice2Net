@@ -776,9 +776,19 @@ window.setEmptyCanvasVisible = function (visible) {
  */
 window.updateEmptyCanvasOverlayContent = function () {
   const metaEl = document.getElementById("empty-canvas-meta");
+  const globalLabel = document.getElementById("btn-start-global-label");
   const globalDesc = document.getElementById("btn-start-global-desc");
+  const globalBtn = document.getElementById("btn-start-global");
+  const filterBtn = document.getElementById("btn-start-filter");
   const importBtn = document.getElementById("btn-start-import");
   const clearImportsBtn = document.getElementById("btn-start-clear-imports");
+  const packsBar = document.getElementById("empty-desktop-packs-bar");
+  const packsLabel = document.getElementById("empty-desktop-packs-label");
+  const isDesktop = Boolean(
+    window.RICE2NET_API &&
+      typeof window.RICE2NET_API.isDesktopMode === "function" &&
+      window.RICE2NET_API.isDesktopMode()
+  );
 
   if (window.IS_IMPORTED_NETWORK) {
     const masterLinks = Array.isArray(RAW_DATA && RAW_DATA.links) ? RAW_DATA.links : [];
@@ -796,19 +806,49 @@ window.updateEmptyCanvasOverlayContent = function () {
       metaEl.classList.remove("meta-error");
       metaEl.textContent = `Imported network ready · ${connectedSet.size.toLocaleString()} connected genes · ${masterLinks.length.toLocaleString()} edges`;
     }
-    if (globalDesc) {
-      globalDesc.textContent = "Load the full imported network";
-    }
+    if (globalLabel) globalLabel.textContent = "Show Global Network";
+    if (globalDesc) globalDesc.textContent = "Load the full imported network";
     if (importBtn) importBtn.style.display = "none";
     if (clearImportsBtn) clearImportsBtn.style.display = "flex";
+    if (filterBtn) filterBtn.classList.add("empty-action-primary");
+    if (globalBtn) globalBtn.classList.remove("empty-action-primary");
+    if (packsBar) packsBar.style.display = isDesktop ? "flex" : "none";
     return;
   }
 
+  if (importBtn) importBtn.style.display = "flex";
+  if (clearImportsBtn) clearImportsBtn.style.display = "none";
+
+  if (isDesktop && window.NETWORK_META && window.NETWORK_META.coexpressionInstalled === false) {
+    if (globalLabel) globalLabel.textContent = "Open Sample Network";
+    if (globalDesc) {
+      globalDesc.textContent = "Explore bundled 1,223-gene sample offline";
+    }
+    if (importBtn) importBtn.classList.add("empty-action-primary");
+    if (filterBtn) filterBtn.classList.remove("empty-action-primary");
+    if (packsBar) packsBar.style.display = "flex";
+    if (packsLabel) {
+      packsLabel.textContent = "Install Reference Coexpression Pack (~54 MB) / Manage Packs";
+    }
+    if (metaEl) {
+      const totalG = Number(window.NETWORK_META.totalGenes || 46036).toLocaleString();
+      const motifsNote = window.NETWORK_META.motifsInstalled
+        ? "Annotations & motifs ready"
+        : "Annotations ready · Unpacking motifs...";
+      metaEl.classList.remove("meta-error");
+      metaEl.textContent = `${motifsNote} · ${totalG} rice genes · Extra reference network pack not installed`;
+    }
+    return;
+  }
+
+  if (globalLabel) globalLabel.textContent = "Show Global Network";
   if (globalDesc) {
     globalDesc.textContent = "Load the full reference network & clusters";
   }
-  if (importBtn) importBtn.style.display = "flex";
-  if (clearImportsBtn) clearImportsBtn.style.display = "none";
+  if (importBtn) importBtn.classList.remove("empty-action-primary");
+  if (filterBtn) filterBtn.classList.add("empty-action-primary");
+  if (packsBar) packsBar.style.display = isDesktop ? "flex" : "none";
+  if (packsLabel) packsLabel.textContent = "Manage Offline Data Packs";
 
   if (metaEl) {
     if (window.NETWORK_META) {
@@ -817,13 +857,22 @@ window.updateEmptyCanvasOverlayContent = function () {
       ).toLocaleString();
       const edgesText = Number(window.NETWORK_META.totalEdges || 0).toLocaleString();
       metaEl.classList.remove("meta-error");
-      metaEl.textContent = `Reference database ready · ${genesText} connected genes · ${edgesText} edges`;
+      const prefix = isDesktop ? "Offline database ready" : "Reference database ready";
+      const motifsSuffix =
+        isDesktop && window.NETWORK_META.motifsInstalled === false
+          ? " · Unpacking motifs..."
+          : "";
+      metaEl.textContent = `${prefix} · ${genesText} connected genes · ${edgesText} edges${motifsSuffix}`;
     } else if (window.NETWORK_META_ERROR) {
       metaEl.classList.add("meta-error");
-      metaEl.textContent = "Unable to connect to the Rice2Net server. You can still import local files.";
+      metaEl.textContent = isDesktop
+        ? "Unable to open the local Rice2Net database. Check Data Packs."
+        : "Unable to connect to the Rice2Net server. You can still import local files.";
     } else {
       metaEl.classList.remove("meta-error");
-      metaEl.textContent = "Connecting to Rice2Net database...";
+      metaEl.textContent = isDesktop
+        ? "Opening local Rice2Net database..."
+        : "Connecting to Rice2Net database...";
     }
   }
 };
@@ -912,6 +961,7 @@ window.enterEmptyCanvas = function (options = {}) {
 
   window.HAS_LOADED_NETWORK = false;
   window.IS_GLOBAL_LOADED = false;
+  window.IS_SAMPLE_NETWORK = false;
   window.IS_FILTERED_NETWORK = false;
   window.CLUSTERS_ENABLED = false;
 
@@ -1125,6 +1175,18 @@ async function loadGlobalNetwork() {
     return window.showFullImportedNetwork();
   }
 
+  // On Desktop without the optional Reference Coexpression pack, open the bundled 1,223-gene sample network
+  if (
+    window.RICE2NET_API &&
+    typeof window.RICE2NET_API.isDesktopMode === "function" &&
+    window.RICE2NET_API.isDesktopMode() &&
+    window.NETWORK_META &&
+    window.NETWORK_META.coexpressionInstalled === false &&
+    typeof window.openDesktopSampleNetwork === "function"
+  ) {
+    return window.openDesktopSampleNetwork();
+  }
+
   // Fast in-memory restore if global network was already downloaded earlier in this session
   if (
     RAW_DATA &&
@@ -1185,6 +1247,7 @@ async function loadGlobalNetwork() {
     window.HAS_LOADED_NETWORK = true;
     window.IS_GLOBAL_LOADED = true;
     window.IS_IMPORTED_NETWORK = false;
+    window.IS_SAMPLE_NETWORK = false;
     window.IS_FILTERED_NETWORK = false;
     window.CLUSTERS_ENABLED = true;
     window.setEmptyCanvasVisible(false);
@@ -1276,7 +1339,25 @@ async function loadGlobalNetwork() {
     if (!window.HAS_LOADED_NETWORK) {
       window.setEmptyCanvasVisible(true);
     }
-    alert("Unable to connect to the Rice2Net server to load the global network.");
+    const isDesktopErr =
+      window.RICE2NET_API &&
+      typeof window.RICE2NET_API.isDesktopMode === "function" &&
+      window.RICE2NET_API.isDesktopMode();
+    if (
+      isDesktopErr &&
+      String(error && error.message ? error.message : error).includes("COEXPRESSION_PACK_MISSING") &&
+      typeof window.openDesktopPacksModal === "function"
+    ) {
+      window.openDesktopPacksModal(
+        "Install the optional Reference Coexpression Network & Clusters pack to view the 1.55M-edge global network."
+      );
+    } else {
+      alert(
+        isDesktopErr
+          ? "Unable to load the global network from the local Rice2Net database."
+          : "Unable to connect to the Rice2Net server to load the global network."
+      );
+    }
   }
 }
 window.loadGlobalNetwork = loadGlobalNetwork;

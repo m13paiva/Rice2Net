@@ -3,6 +3,7 @@
     <head>
         <meta charset="UTF-8" />
         <title>Rice2Net</title>
+        <link rel="icon" type="image/png" href="figures/rice2net_icon.png" />
         <script src="vendor/d3.v7.min.js"></script>
         <link rel="stylesheet" href="style.css?v=20" />
         <link rel="stylesheet" href="homepage_styles.css?v=3" />
@@ -46,8 +47,13 @@
 
             (function applyInitialThemeEarly() {
                 let initialTheme = window.detectSystemTheme();
+                const isTauriDesktop = Boolean(
+                    window.__TAURI_INTERNALS__ || (window.__TAURI__ && window.__TAURI__.core)
+                );
                 try {
-                    const saved = sessionStorage.getItem("rice2net-theme-override");
+                    const saved =
+                        sessionStorage.getItem("rice2net-theme-override") ||
+                        (isTauriDesktop ? localStorage.getItem("rice2net-theme-override") : null);
                     if (saved === "light" || saved === "dark") {
                         initialTheme = saved;
                         window.RICE2NET_THEME_MANUAL = true;
@@ -67,8 +73,11 @@
                 if (overlay) {
                     overlay.style.display = 'block';
                     window.syncHomepageThemeToggle();
+                    if (typeof window.syncDesktopHomepage === "function") {
+                        window.syncDesktopHomepage();
+                    }
                 } else {
-                    fetch('homepage.html?v=3')
+                    fetch('homepage.html?v=4')
                         .then(response => {
                             if (!response.ok) throw new Error("Could not find homepage.html");
                             return response.text();
@@ -76,7 +85,13 @@
                         .then(html => {
                             const overlayDiv = document.createElement('div');
                             overlayDiv.id = 'homepage-overlay';
-                            overlayDiv.innerHTML = html;
+                            const parsed = new DOMParser().parseFromString(html, 'text/html');
+                            const wrapper = parsed.querySelector('.homepage-wrapper');
+                            if (wrapper) {
+                                overlayDiv.appendChild(document.importNode(wrapper, true));
+                            } else {
+                                overlayDiv.innerHTML = html;
+                            }
 
                             // Hijack the CTA button so it hides the overlay without reloading
                             const goBtn = overlayDiv.querySelector('.main-title-btn');
@@ -86,6 +101,17 @@
                                     enterApp();
                                 };
                             }
+
+                            // Wire up any Desktop Data Packs buttons inside the homepage
+                            overlayDiv.querySelectorAll('[data-desktop-open-packs]').forEach((btn) => {
+                                btn.onclick = function(e) {
+                                    e.preventDefault();
+                                    enterApp();
+                                    if (typeof window.openDesktopPacksModal === "function") {
+                                        window.openDesktopPacksModal();
+                                    }
+                                };
+                            });
 
                             // Wire up the homepage theme toggle button to stay in sync with the app
                             const hpThemeBtn = overlayDiv.querySelector('#homepage-theme-toggle');
@@ -107,6 +133,9 @@
 
                             document.body.appendChild(overlayDiv);
                             window.syncHomepageThemeToggle();
+                            if (typeof window.syncDesktopHomepage === "function") {
+                                window.syncDesktopHomepage();
+                            }
                         })
                         .catch(err => console.error(err));
                 }
@@ -125,6 +154,12 @@
 
             document.addEventListener("DOMContentLoaded", () => {
                 window.applyThemeClasses(window.__INITIAL_THEME__ || window.detectSystemTheme());
+                const isTauriDesktop = Boolean(
+                    window.__TAURI_INTERNALS__ || (window.__TAURI__ && window.__TAURI__.core)
+                );
+                if (isTauriDesktop) {
+                    return;
+                }
                 if (sessionStorage.getItem("skipHomepage") === "true") {
                     sessionStorage.removeItem("skipHomepage");
                     return;
@@ -243,6 +278,23 @@
                     <div class="empty-canvas-hint">
                         You can also drag &amp; drop a <code>.json</code> layout or <code>.tsv</code> / <code>.csv</code> edge file anywhere on the canvas.
                     </div>
+
+                    <div id="empty-desktop-packs-bar" class="empty-desktop-packs-bar" style="display: none;">
+                        <button
+                            type="button"
+                            class="empty-desktop-packs-btn"
+                            onclick="openDesktopPacksModal()"
+                            data-tooltip="Install, import, or manage offline SQLite knowledge packs."
+                            data-tooltip-hint="false"
+                        >
+                            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
+                                <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path>
+                                <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path>
+                            </svg>
+                            <span id="empty-desktop-packs-label">Manage Data Packs</span>
+                        </button>
+                    </div>
                 </div>
             </div>
 
@@ -313,14 +365,7 @@
                 <div id="detail-header">
                     <div class="detail-title" id="d-id">Gene Name</div>
                 </div>
-                <div
-                    id="detail-content"
-                    style="
-                        overflow-y: auto;
-                        max-height: 80%;
-                        padding-right: 10px;
-                    "
-                ></div>
+                <div id="detail-content"></div>
             </div>
         </div>
 
@@ -764,6 +809,22 @@
             </div>
 
             <div class="sidebar-footer">
+                <button
+                    type="button"
+                    id="btn-desktop-packs"
+                    class="btn btn-desktop-packs"
+                    style="display: none;"
+                    data-tooltip="Manage bundled and optional offline SQLite data packs (annotations, motifs, reference coexpression network)."
+                    data-tooltip-hint="false"
+                    onclick="openDesktopPacksModal()"
+                >
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
+                        <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path>
+                        <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path>
+                    </svg>
+                    <span>Data Packs</span>
+                </button>
                 <button class="btn btn-about" data-tooltip="Open the Rice2Net homepage for complete usage documentation, data sources, and methodology." data-tooltip-hint="false" onclick="showHomepage()">
                     <span>About</span>
                     <img src="figures/rice2net_logo_dark.png?v=2" alt="Rice2Net" class="about-btn-logo about-btn-logo-dark" />
@@ -787,5 +848,6 @@
         <script src="app/exporters.js?v=16" defer></script>
         <script src="app/analyze.js?v=10" defer></script>
         <script src="app/ui.js?v=14" defer></script>
+        <script src="app/desktop.js?v=1" defer></script>
     </body>
 </html>

@@ -1,0 +1,49 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Rice2Net",
+  "version": "2.1.0",
+  "identifier": "pt.unl.itqb.rice2net",
+  "build": {
+    "beforeDevCommand": "npm run desktop:prepare",
+    "beforeBuildCommand": "npm run desktop:prepare",
+    "frontendDist": "../desktop_dist"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "Rice2Net",
+        "width": 1360,
+        "height": 860,
+        "minWidth": 960,
+        "minHeight": 640,
+        "resizable": true,
+        "dragDropEnabled": false
+      }
+    ],
+    "security": {
+      "dangerousDisableAssetCspModification": ["script-src", "style-src"],
+      "csp": "default-src 'self' tauri: http://tauri.localhost ipc: http://ipc.localhost; img-src 'self' tauri: http://tauri.localhost asset: http://asset.localhost data: blob:; style-src 'self' 'unsafe-inline' tauri: http://tauri.localhost; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: tauri: http://tauri.localhost; worker-src 'self' blob: tauri: http://tauri.localhost; child-src 'self' blob: tauri: http://tauri.localhost; frame-src https://www.kegg.jp https://www.genome.jp; connect-src 'self' tauri: http://tauri.localhost ipc: http://ipc.localhost blob: data:"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "category": "Education",
+    "icon": [
+      "icons/32x32.png",
+      "icons/64x64.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "resources": [
+      "resources/rice_metadata.db",
+      "resources/rice_motifs.db.gz",
+      "resources/packs-manifest.json"
+    ]
+  }
+}

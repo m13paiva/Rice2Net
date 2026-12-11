@@ -1,16 +1,63 @@
 /**
- * api.js - Unified Web Data Adapter (HTTP + Static Demo Modes)
+ * api.js - Unified Data Adapter (HTTP + Static Web Demo + Tauri v2 Desktop Modes)
  *
- * Centralizes all network, cluster, gene metadata, regulation, and motif binding
- * data requests behind `window.RICE2NET_API`.
+ * Centralizes all 16 network, cluster, gene metadata, regulation, motif binding,
+ * community discovery, ORA, and desktop data-pack operations behind `window.RICE2NET_API`.
  *
- * Supported Web Modes:
- *  - "http" (default): Calls the Express backend using `window.API_BASE`.
- *  - "static": Serves data from static JSON bundles (`demo_data/*.json`) when
- *    `window.RICE2NET_MODE === "static"`.
+ * Supported Modes:
+ *  - "tauri":  Invokes local Rust + rusqlite IPC commands in Rice2Net Desktop (auto-detected).
+ *  - "static": Serves data from static JSON bundles (`demo_data/*.json`) on GitHub Pages / `?demo=1`.
+ *  - "http":   Calls the Express + Neo4j backend using `window.API_BASE` (default on web).
  */
 
 (function () {
+  function isTauriRuntime() {
+    try {
+      if (typeof window === "undefined") return false;
+      if (window.RICE2NET_MODE === "tauri") return true;
+      if (window.RICE2NET_MODE === "http" || window.RICE2NET_MODE === "static") {
+        return false;
+      }
+      return Boolean(
+        window.__TAURI_INTERNALS__ ||
+          (window.__TAURI__ && window.__TAURI__.core && typeof window.__TAURI__.core.invoke === "function")
+      );
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function tauriInvoke(cmd, args = {}) {
+    if (
+      typeof window !== "undefined" &&
+      window.__TAURI__ &&
+      window.__TAURI__.core &&
+      typeof window.__TAURI__.core.invoke === "function"
+    ) {
+      return window.__TAURI__.core.invoke(cmd, args);
+    }
+    if (
+      typeof window !== "undefined" &&
+      window.__TAURI_INTERNALS__ &&
+      typeof window.__TAURI_INTERNALS__.invoke === "function"
+    ) {
+      return window.__TAURI_INTERNALS__.invoke(cmd, args);
+    }
+    return Promise.reject(new Error(`Tauri IPC unavailable for command: ${cmd}`));
+  }
+
+  function tauriListen(eventName, handler) {
+    if (
+      typeof window !== "undefined" &&
+      window.__TAURI__ &&
+      window.__TAURI__.event &&
+      typeof window.__TAURI__.event.listen === "function"
+    ) {
+      return window.__TAURI__.event.listen(eventName, (ev) => handler(ev && ev.payload));
+    }
+    return Promise.resolve(() => {});
+  }
+
   function isDemoHostOrParam() {
     try {
       if (typeof window !== "undefined" && window.RICE2NET_MODE === "static") {
@@ -31,11 +78,16 @@
   }
 
   function getMode() {
+    if (isTauriRuntime()) return "tauri";
     return isDemoHostOrParam() ? "static" : "http";
   }
 
   function isDemoMode() {
     return getMode() === "static";
+  }
+
+  function isDesktopMode() {
+    return getMode() === "tauri";
   }
 
   function getApiBase() {
@@ -271,6 +323,10 @@
    * 1. Fetch initial network topology (nodes + edges)
    */
   async function initNetwork() {
+    if (getMode() === "tauri") {
+      const raw = await tauriInvoke("init_network");
+      return unpackCompactNetwork(raw);
+    }
     if (getMode() === "static") {
       if (!staticCache.network) {
         staticCache.network = unpackCompactNetwork(
@@ -333,6 +389,9 @@
    * 1b. Fetch lightweight network metadata (Z-Score bounds, gene/edge counts) for empty-canvas startup
    */
   async function getNetworkMeta() {
+    if (getMode() === "tauri") {
+      return tauriInvoke("get_network_meta");
+    }
     if (getMode() === "static") {
       if (staticCache.meta) return staticCache.meta;
       const net = await initNetwork();
@@ -389,6 +448,10 @@
       return { resolvedById: {} };
     }
 
+    if (getMode() === "tauri") {
+      return tauriInvoke("resolve_nodes", { ids: ids.map(String) });
+    }
+
     if (getMode() === "static") {
       const lookup = await loadStaticMetadata();
       const resolvedById = {};
@@ -422,6 +485,17 @@
    */
   async function getNodeNeighborCount(nodeId, minZ = null) {
     if (!nodeId) return { id: "", count: 0 };
+
+    if (getMode() === "tauri") {
+      const parsedMinZ =
+        minZ !== null && minZ !== undefined && Number.isFinite(Number(minZ))
+          ? Number(minZ)
+          : null;
+      return tauriInvoke("get_node_neighbor_count", {
+        nodeId: String(nodeId),
+        minZ: parsedMinZ,
+      });
+    }
 
     if (getMode() === "static") {
       const net = await initNetwork();
@@ -457,6 +531,23 @@
       prune = false,
       minZ = null,
     } = params || {};
+
+    if (getMode() === "tauri") {
+      const parsedMinZ =
+        minZ !== null && minZ !== undefined && Number.isFinite(Number(minZ))
+          ? Number(minZ)
+          : null;
+      const raw = await tauriInvoke("query_subnetwork_cmd", {
+        params: {
+          targets: targets.map(String),
+          depth: parseInt(depth, 10) || 0,
+          connectNeighbors: Boolean(connectNeighbors),
+          prune: Boolean(prune),
+          minZ: parsedMinZ,
+        },
+      });
+      return unpackCompactNetwork(raw);
+    }
 
     if (getMode() === "static") {
       const net = await initNetwork();
@@ -634,6 +725,21 @@
 
     if (!nodeId) return { nodes: [], edges: [] };
 
+    if (getMode() === "tauri") {
+      const parsedMinZ =
+        minZ !== null && minZ !== undefined && Number.isFinite(Number(minZ))
+          ? Number(minZ)
+          : null;
+      return tauriInvoke("expand_node_cmd", {
+        params: {
+          nodeId: String(nodeId),
+          existingNodeIds: existingNodeIds.map(String),
+          minZ: parsedMinZ,
+          connectNeighbors: Boolean(connectNeighbors),
+        },
+      });
+    }
+
     if (getMode() === "static") {
       const net = await initNetwork();
       const idStr = String(nodeId);
@@ -705,9 +811,16 @@
   }
 
   /**
-   * 1g. Returns connected gene IDs from the static demo global network at minZ (static mode helper for ORA)
+   * 1g. Returns connected gene IDs from the global network at minZ (static & tauri ORA helper)
    */
   async function getGlobalNetworkGenes(minZ = null) {
+    if (getMode() === "tauri") {
+      const parsedMinZ =
+        minZ !== null && minZ !== undefined && Number.isFinite(Number(minZ))
+          ? Number(minZ)
+          : null;
+      return tauriInvoke("get_global_network_genes", { minZ: parsedMinZ });
+    }
     if (getMode() !== "static") return [];
     const net = await initNetwork();
     const allEdges = Array.isArray(net.edges) ? net.edges : [];
@@ -727,6 +840,9 @@
    * 2. Fetch functional cluster definitions
    */
   async function getClusters() {
+    if (getMode() === "tauri") {
+      return tauriInvoke("get_clusters");
+    }
     if (getMode() === "static") {
       if (!staticCache.clusters) {
         try {
@@ -746,6 +862,9 @@
    */
   async function getNodeMetadata(id) {
     if (!id) return null;
+    if (getMode() === "tauri") {
+      return tauriInvoke("get_node_metadata", { id: String(id) });
+    }
     if (getMode() === "static") {
       const lookup = await loadStaticMetadata();
       return lookupStaticMeta(lookup, id);
@@ -769,6 +888,10 @@
   async function getNodesMetadataBatch(ids) {
     if (!Array.isArray(ids) || ids.length === 0) {
       return { nodesById: {} };
+    }
+
+    if (getMode() === "tauri") {
+      return tauriInvoke("get_nodes_metadata_batch", { ids: ids.map(String) });
     }
 
     if (getMode() === "static") {
@@ -844,6 +967,13 @@
       return { edges: [] };
     }
 
+    if (getMode() === "tauri") {
+      return tauriInvoke("check_regulates", {
+        pairs: pairs.map((p) => ({ s: String(p.s), t: String(p.t) })),
+        sources: Array.isArray(sources) ? sources : null,
+      });
+    }
+
     if (getMode() === "static") {
       const { regPairMap, bindsPairMap } = await loadStaticRegulation();
       const sourceSet = normalizeStaticSourceSet(sources);
@@ -894,6 +1024,14 @@
   async function getBinds(source, target, sources = null) {
     if (!source || !target) return { binds: [] };
 
+    if (getMode() === "tauri") {
+      return tauriInvoke("get_binds", {
+        source: String(source),
+        target: String(target),
+        sources: Array.isArray(sources) ? sources : null,
+      });
+    }
+
     if (getMode() === "static") {
       const { bindsPairMap } = await loadStaticRegulation();
       const key = `${String(source)}->${String(target)}`;
@@ -920,6 +1058,30 @@
   async function getBindsBatch(pairs, sources = null) {
     if (!Array.isArray(pairs) || pairs.length === 0) {
       return { bindsByPair: {} };
+    }
+
+    if (getMode() === "tauri") {
+      const payload = await tauriInvoke("get_binds_batch", {
+        pairs: pairs.map((p) => ({
+          source: String(p.source || p.s || ""),
+          target: String(p.target || p.t || ""),
+        })),
+        sources: Array.isArray(sources) ? sources : null,
+      });
+      const pwmsByMotif = (payload && payload.pwmsByMotif) || {};
+      const bindsByPair = (payload && payload.bindsByPair) || {};
+      if (Object.keys(pwmsByMotif).length > 0) {
+        Object.values(bindsByPair).forEach((list) => {
+          if (!Array.isArray(list)) return;
+          for (let i = 0; i < list.length; i++) {
+            const b = list[i];
+            if (b && b.pwm == null && b.motif_id && pwmsByMotif[b.motif_id] !== undefined) {
+              b.pwm = pwmsByMotif[b.motif_id];
+            }
+          }
+        });
+      }
+      return { bindsByPair, pwmsByMotif };
     }
 
     if (getMode() === "static") {
@@ -995,6 +1157,53 @@
    * 8. Run Infomap Community Discovery + ORA on visible graph
    */
   async function runCommunityDiscovery(payload) {
+    if (getMode() === "tauri") {
+      const p = payload || {};
+      const visibleNodes = Array.isArray(p.nodes) ? p.nodes.map(String) : [];
+      const visibleEdges = Array.isArray(p.edges) ? p.edges : [];
+      const markovTime =
+        p.markovTime !== undefined && p.markovTime !== null ? Number(p.markovTime) : 1;
+
+      if (
+        typeof window === "undefined" ||
+        !window.RICE2NET_STATIC_ANALYZE ||
+        typeof window.RICE2NET_STATIC_ANALYZE.runInfomapBrowser !== "function"
+      ) {
+        throw new Error("Infomap WebAssembly engine is not loaded.");
+      }
+
+      const infomapRes = await window.RICE2NET_STATIC_ANALYZE.runInfomapBrowser(
+        visibleNodes,
+        visibleEdges,
+        markovTime
+      );
+
+      return tauriInvoke("run_ora_for_modules", {
+        payload: {
+          modules: infomapRes.modules || [],
+          visibleNodes,
+          visibleEdgesCount: visibleEdges.length,
+          codelength: infomapRes.codelength,
+          infomapElapsedMs: infomapRes.elapsedMs || 0,
+          markovTime,
+          backgroundMode: p.backgroundMode || "global",
+          customBackground: Array.isArray(p.customBackground) ? p.customBackground.map(String) : [],
+          globalBackground: Array.isArray(p.globalBackground) ? p.globalBackground.map(String) : [],
+          zScoreThreshold:
+            p.zScoreThreshold !== undefined &&
+            p.zScoreThreshold !== null &&
+            Number.isFinite(Number(p.zScoreThreshold))
+              ? Number(p.zScoreThreshold)
+              : null,
+          annotatedOnly: p.annotatedOnly !== undefined ? Boolean(p.annotatedOnly) : true,
+          pvalThreshold:
+            p.pvalThreshold !== undefined && p.pvalThreshold !== null
+              ? Number(p.pvalThreshold)
+              : 0.05,
+        },
+      });
+    }
+
     if (getMode() === "static") {
       if (
         typeof window !== "undefined" &&
@@ -1037,6 +1246,38 @@
    * 9. Run ORA-only on pre-defined or imported clusters
    */
   async function runOra(payload) {
+    if (getMode() === "tauri") {
+      const p = payload || {};
+      return tauriInvoke("run_ora", {
+        payload: {
+          nodes: Array.isArray(p.nodes) ? p.nodes.map(String) : [],
+          clusters: Array.isArray(p.clusters)
+            ? p.clusters.map((c) => ({
+                id: c.id != null ? String(c.id) : null,
+                name: c.name != null ? String(c.name) : null,
+                color: c.color || null,
+                customColor: c.customColor !== undefined ? Boolean(c.customColor) : null,
+                genes: Array.isArray(c.genes) ? c.genes.map(String) : [],
+              }))
+            : [],
+          backgroundMode: p.backgroundMode || "network",
+          customBackground: Array.isArray(p.customBackground) ? p.customBackground.map(String) : [],
+          globalBackground: Array.isArray(p.globalBackground) ? p.globalBackground.map(String) : [],
+          zScoreThreshold:
+            p.zScoreThreshold !== undefined &&
+            p.zScoreThreshold !== null &&
+            Number.isFinite(Number(p.zScoreThreshold))
+              ? Number(p.zScoreThreshold)
+              : null,
+          annotatedOnly: p.annotatedOnly !== undefined ? Boolean(p.annotatedOnly) : true,
+          pvalThreshold:
+            p.pvalThreshold !== undefined && p.pvalThreshold !== null
+              ? Number(p.pvalThreshold)
+              : 0.05,
+        },
+      });
+    }
+
     if (getMode() === "static") {
       if (
         typeof window !== "undefined" &&
@@ -1076,6 +1317,26 @@
    * 10. Lazily resolve overlapping graph gene IDs for a DB-stored cluster term
    */
   async function getTermGenes(payload) {
+    if (getMode() === "tauri") {
+      const p = payload || {};
+      return tauriInvoke("get_term_genes", {
+        payload: {
+          source: String(p.source || ""),
+          termId: String(p.termId || ""),
+          mode: p.mode ? String(p.mode) : "overlap",
+          clusterGenes: Array.isArray(p.clusterGenes) ? p.clusterGenes.map(String) : [],
+          backgroundMode: p.backgroundMode || "network",
+          backgroundGenes: Array.isArray(p.backgroundGenes) ? p.backgroundGenes.map(String) : [],
+          zScoreThreshold:
+            p.zScoreThreshold !== undefined &&
+            p.zScoreThreshold !== null &&
+            Number.isFinite(Number(p.zScoreThreshold))
+              ? Number(p.zScoreThreshold)
+              : null,
+        },
+      });
+    }
+
     if (getMode() === "static") {
       if (
         typeof window !== "undefined" &&
@@ -1097,12 +1358,169 @@
     });
   }
 
+  // =========================================================================
+  // Desktop-Only Pack Management, Bundled Sample & Native File Export Helpers
+  // =========================================================================
+
+  async function getPackStatus() {
+    if (getMode() !== "tauri") return null;
+    return tauriInvoke("get_pack_status");
+  }
+
+  async function ensureBundledMotifsReady() {
+    if (getMode() !== "tauri") return null;
+    return tauriInvoke("ensure_bundled_motifs_ready");
+  }
+
+  async function importPackFromFile(packId) {
+    if (getMode() !== "tauri") return null;
+    return tauriInvoke("import_pack_from_file", { packId: String(packId) });
+  }
+
+  async function downloadPack(packId, urlOverride = null) {
+    if (getMode() !== "tauri") return null;
+    return tauriInvoke("download_pack", {
+      packId: String(packId),
+      urlOverride: urlOverride ? String(urlOverride) : null,
+    });
+  }
+
+  async function removePack(packId) {
+    if (getMode() !== "tauri") return null;
+    return tauriInvoke("remove_pack", { packId: String(packId) });
+  }
+
+  function onPackProgress(cb) {
+    if (getMode() !== "tauri" || typeof cb !== "function") {
+      return Promise.resolve(() => {});
+    }
+    return tauriListen("pack-progress", cb);
+  }
+
+  async function loadBundledSampleNetwork() {
+    const raw = await fetchJson(`${getDemoBase()}/network.json`);
+    return unpackCompactNetwork(raw);
+  }
+
+  async function openTextFile(options = {}) {
+    if (getMode() !== "tauri") return { canceled: true, name: null, path: null, content: null };
+    const title = String(options.title || "Open File");
+    const filterName = String(options.filterName || "Files");
+    const extensions = Array.isArray(options.extensions) ? options.extensions.map(String) : [];
+    return tauriInvoke("open_text_file", {
+      title,
+      filterName,
+      extensions,
+    });
+  }
+
+  async function openExternalUrl(url) {
+    if (!url) return;
+    if (getMode() === "tauri") {
+      return tauriInvoke("open_external_url", { url: String(url) });
+    }
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
+
+  function bytesToBase64(uint8) {
+    let binary = "";
+    const chunk = 0x8000;
+    for (let i = 0; i < uint8.length; i += chunk) {
+      binary += String.fromCharCode.apply(null, uint8.subarray(i, i + chunk));
+    }
+    return btoa(binary);
+  }
+
+  function inferSaveFilter(filename) {
+    const ext = String(filename || "")
+      .split(".")
+      .pop()
+      .toLowerCase();
+    const map = {
+      png: { name: "PNG Image", exts: ["png"] },
+      svg: { name: "SVG Vector Image", exts: ["svg"] },
+      tsv: { name: "TSV Table", exts: ["tsv"] },
+      txt: { name: "Text File", exts: ["txt"] },
+      json: { name: "JSON File", exts: ["json"] },
+      csv: { name: "CSV Table", exts: ["csv"] },
+    };
+    return map[ext] || { name: "File", exts: ext ? [ext] : [] };
+  }
+
+  /**
+   * Unified file saver: uses Tauri's native OS Save dialog in Desktop mode and
+   * standard browser `<a download>` on Web / GitHub Pages Demo.
+   * Accepts a string, Data URL (`data:image/png;base64,...`), Blob, or Uint8Array.
+   */
+  async function saveExportFile(contentOrBlob, defaultFilename, mimeType = "application/octet-stream") {
+    const filename = String(defaultFilename || "rice2net_export");
+
+    if (getMode() === "tauri") {
+      let base64Str = "";
+      if (typeof contentOrBlob === "string") {
+        if (contentOrBlob.startsWith("data:") && contentOrBlob.includes(";base64,")) {
+          base64Str = contentOrBlob.slice(contentOrBlob.indexOf(";base64,") + 8);
+        } else {
+          const encoded = new TextEncoder().encode(contentOrBlob);
+          base64Str = bytesToBase64(encoded);
+        }
+      } else if (contentOrBlob instanceof Uint8Array) {
+        base64Str = bytesToBase64(contentOrBlob);
+      } else if (contentOrBlob instanceof Blob) {
+        const buf = await contentOrBlob.arrayBuffer();
+        base64Str = bytesToBase64(new Uint8Array(buf));
+      } else {
+        const encoded = new TextEncoder().encode(String(contentOrBlob ?? ""));
+        base64Str = bytesToBase64(encoded);
+      }
+
+      const filter = inferSaveFilter(filename);
+      return tauriInvoke("save_export_file", {
+        defaultFilename: filename,
+        contentBase64: base64Str,
+        filterName: filter.name,
+        extensions: filter.exts,
+      });
+    }
+
+    // Standard web browser download
+    let url = "";
+    let shouldRevoke = false;
+    if (typeof contentOrBlob === "string" && contentOrBlob.startsWith("data:")) {
+      url = contentOrBlob;
+    } else if (contentOrBlob instanceof Blob) {
+      url = URL.createObjectURL(contentOrBlob);
+      shouldRevoke = true;
+    } else {
+      const blob = new Blob([contentOrBlob], { type: mimeType });
+      url = URL.createObjectURL(blob);
+      shouldRevoke = true;
+    }
+
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    if (shouldRevoke) {
+      setTimeout(() => URL.revokeObjectURL(url), 150);
+    }
+    return { saved: true, path: null };
+  }
+
+  window.rice2netSaveFile = saveExportFile;
+
   window.RICE2NET_API = {
     get isDemo() {
       return isDemoMode();
     },
+    get isDesktop() {
+      return isDesktopMode();
+    },
     getMode,
     isDemoMode,
+    isDesktopMode,
     initNetwork,
     getNetworkMeta,
     resolveNodes,
@@ -1119,5 +1537,15 @@
     runCommunityDiscovery,
     runOra,
     getTermGenes,
+    getPackStatus,
+    ensureBundledMotifsReady,
+    importPackFromFile,
+    downloadPack,
+    removePack,
+    onPackProgress,
+    loadBundledSampleNetwork,
+    saveExportFile,
+    openTextFile,
+    openExternalUrl,
   };
 })();

@@ -24,6 +24,7 @@ desktop_data/
 desktop_dist/
 src-tauri/target/
 src-tauri/resources/
+src-tauri/gen/schemas/
 *.db
 *.db-wal
 *.db-shm

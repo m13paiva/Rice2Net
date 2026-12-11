@@ -908,6 +908,7 @@
     runCommunityDiscovery,
     runOra,
     getTermGenes,
+    runInfomapBrowser,
     hydrateAnnotationIndex,
     runOraAcrossModules,
     hypergeomUpperTail,

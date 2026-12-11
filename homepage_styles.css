@@ -448,3 +448,76 @@ body.light-mode .homepage-wrapper .hp-figure-img {
 .homepage-wrapper .footer-logos img:nth-child(2) { height: 70px; width: auto; }
 .homepage-wrapper .footer-logos img:nth-child(3) { height: 80px; width: auto; }
 .homepage-wrapper .footer-logos img:nth-child(4) { height: 80px; width: auto; }
+
+/* --- Desktop-mode Adaptive Homepage & Fast WebView Compositing --- */
+.homepage-wrapper [data-hp-only="desktop"] {
+    display: none;
+}
+
+body.desktop-mode .homepage-wrapper [data-hp-only="web"] {
+    display: none !important;
+}
+
+body.desktop-mode .homepage-wrapper [data-hp-only="desktop"] {
+    display: block;
+}
+
+body.desktop-mode .homepage-wrapper span[data-hp-only="desktop"],
+body.desktop-mode .homepage-wrapper strong[data-hp-only="desktop"],
+body.desktop-mode .homepage-wrapper em[data-hp-only="desktop"] {
+    display: inline;
+}
+
+body.desktop-mode .homepage-wrapper li[data-hp-only="desktop"] {
+    display: list-item;
+}
+
+body.desktop-mode .homepage-wrapper tr[data-hp-only="desktop"] {
+    display: table-row;
+}
+
+body.desktop-mode:not(.desktop-has-coexp) .homepage-wrapper [data-hp-coexp="required"] {
+    display: none !important;
+}
+
+body.desktop-mode.desktop-has-coexp .homepage-wrapper [data-hp-coexp="missing"] {
+    display: none !important;
+}
+
+/* Disable expensive live backdrop-filter & fullscreen blend compositing in Desktop WebView */
+body.desktop-mode .homepage-wrapper .homepage-theme-btn {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+body.desktop-mode .homepage-wrapper .hero-bg-image {
+    mix-blend-mode: normal;
+    opacity: 0.14;
+}
+
+body.desktop-mode.light-mode .homepage-wrapper .hero-bg-image {
+    mix-blend-mode: normal;
+    opacity: 0.12;
+}
+
+.homepage-wrapper .hp-packs-cta-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: 10px;
+    padding: 5px 12px;
+    border-radius: 6px;
+    border: 1px solid var(--hp-link);
+    background: transparent;
+    color: var(--hp-link);
+    font-size: 0.88rem;
+    font-weight: 600;
+    cursor: pointer;
+    vertical-align: middle;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.homepage-wrapper .hp-packs-cta-btn:hover {
+    background: var(--hp-link);
+    color: #ffffff;
+}

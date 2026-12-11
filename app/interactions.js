@@ -297,12 +297,8 @@ window.closeDetails = function () {
 window.getNodeDisplayText = getNodeDisplayText;
 
 function applyDynamicDetailBoxStyles() {
-  if (!document.getElementById("dynamic-detail-style")) {
-    const style = document.createElement("style");
-    style.id = "dynamic-detail-style";
-    style.innerHTML = `#detail-box { height: fit-content !important; max-height: 85vh !important; }`;
-    document.head.appendChild(style);
-  }
+  // Handled cleanly in style.css (#detail-box max-height: 88vh + #detail-content min-height: 0)
+  // without injecting height: fit-content !important, which collapses flex scroll containers in WebKit.
 }
 
 /**
@@ -613,15 +609,20 @@ function openMotifLogoModal(motifInfo) {
   if (dlSvgBtn) {
     dlSvgBtn.addEventListener("click", () => {
       const svgContent = buildMotifLogoSvg(motifInfo.matrix, { large: true, standalone: true });
-      const blob = new Blob([svgContent], { type: "image/svg+xml;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${safeFileBase}_logo.svg`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 100);
+      const filename = `${safeFileBase}_logo.svg`;
+      if (typeof window.rice2netSaveFile === "function") {
+        window.rice2netSaveFile(svgContent, filename, "image/svg+xml;charset=utf-8");
+      } else {
+        const blob = new Blob([svgContent], { type: "image/svg+xml;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 100);
+      }
     });
   }
 
@@ -632,15 +633,20 @@ function openMotifLogoModal(motifInfo) {
       motifInfo.matrix.forEach((row, idx) => {
         lines.push(`${idx + 1}\t${row[0]}\t${row[1]}\t${row[2]}\t${row[3]}`);
       });
-      const blob = new Blob([lines.join("\n")], { type: "text/tab-separated-values;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${safeFileBase}_pwm.tsv`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 100);
+      const filename = `${safeFileBase}_pwm.tsv`;
+      if (typeof window.rice2netSaveFile === "function") {
+        window.rice2netSaveFile(lines.join("\n"), filename, "text/tab-separated-values;charset=utf-8");
+      } else {
+        const blob = new Blob([lines.join("\n")], { type: "text/tab-separated-values;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 100);
+      }
     });
   }
 }
@@ -1256,8 +1262,8 @@ canvas.addEventListener('contextmenu', async (e) => {
     const rect = canvas.getBoundingClientRect();
     const mx = e.clientX - rect.left;
     const my = e.clientY - rect.top;
-    const pageX = e.pageX;
-    const pageY = e.pageY;
+    const clickX = e.clientX;
+    const clickY = e.clientY;
 
     const wx = (mx - transform.x) / transform.k;
     const wy = (my - transform.y) / transform.k;
@@ -1342,8 +1348,10 @@ canvas.addEventListener('contextmenu', async (e) => {
         if (contractBtn) contractBtn.style.display = (!isLeaf && hasRemovableLeaves) ? "block" : "none";
         if (popBtn) popBtn.style.display = "block";
 
-        menu.style.left = pageX + 'px';
-        menu.style.top = pageY + 'px';
+        const clampedLeft = Math.max(8, Math.min(clickX, window.innerWidth - 156));
+        const clampedTop = Math.max(8, Math.min(clickY, window.innerHeight - 126));
+        menu.style.left = clampedLeft + 'px';
+        menu.style.top = clampedTop + 'px';
         menu.style.display = 'block';
         menu.dataset.nodeId = node.id;
     } else {

@@ -301,6 +301,13 @@ window.toggleTheme = function (isLight, options = {}) {
     window.RICE2NET_THEME_MANUAL = true;
     try {
       sessionStorage.setItem("rice2net-theme-override", THEME);
+      if (
+        window.RICE2NET_API &&
+        typeof window.RICE2NET_API.isDesktopMode === "function" &&
+        window.RICE2NET_API.isDesktopMode()
+      ) {
+        localStorage.setItem("rice2net-theme-override", THEME);
+      }
     } catch (_) {}
   }
 

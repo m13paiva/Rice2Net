@@ -231,6 +231,8 @@ window.draw = function () {
 
   const isHeavy = window.isHeavyGraph();
   const simplify = CURRENT_MODE === "pan" && isHeavy && isInteracting;
+  const interactiveEdgePreview =
+    !simplify && CURRENT_MODE === "pan" && isInteracting && links.length > 3500;
   const transparentColor = CONFIG.visuals.colors.Transparent;
   const showRogue = !!VISIBILITY_STATE.Rogue;
 
@@ -249,76 +251,139 @@ window.draw = function () {
     const hasCustomVisibility = typeof window.isEdgeVisible === "function";
     const hoveredEdge = typeof HOVERED_EDGE !== "undefined" ? HOVERED_EDGE : null;
 
-    ctx.lineWidth = Math.max(edgeW * invK, edgeW);
-
-    // 1. Batched pass for normal undirected edges (chunked to keep Canvas path buffers fast)
+    const screenW = Math.max(edgeW, edgeW * transform.k);
+    const drawScreenW = Math.max(1.0, screenW);
     const normalAlpha = isRegActive ? finalAlpha * 0.4 : finalAlpha;
-    const EDGE_BATCH_SIZE = 15000;
-    const regEdges = isRegActive ? [] : null;
+    const regEdges = isRegActive && !interactiveEdgePreview ? [] : null;
 
-    ctx.strokeStyle = `rgba(${CONFIG.visuals.colors.EdgeRGB}, ${normalAlpha})`;
-    ctx.beginPath();
-    let batchCount = 0;
-
-    for (let i = 0; i < links.length; i++) {
-      const l = links[i];
-      if (l === hoveredEdge) continue;
-
-      const s = l.source;
-      const t = l.target;
-      if (
-        !s ||
-        !t ||
-        s.x == null ||
-        s.y == null ||
-        t.x == null ||
-        t.y == null
-      ) {
-        continue;
-      }
-
-      if (s.color === transparentColor || t.color === transparentColor) continue;
-      if ((s.isRogue || t.isRogue) && !showRogue) continue;
-
-      // Viewport culling: skip edges whose bounding box is completely off-screen
-      const sx = s.x;
-      const sy = s.y;
-      const tx = t.x;
-      const ty = t.y;
-      if (
-        (sx < minX && tx < minX) ||
-        (sx > maxX && tx > maxX) ||
-        (sy < minY && ty < minY) ||
-        (sy > maxY && ty > maxY)
-      ) {
-        continue;
-      }
-
-      if (hasCustomVisibility && !window.isEdgeVisible(l)) continue;
-
-      const hasReg = !!(
-        isRegActive &&
-        l.has_regulates &&
-        Array.isArray(l.directions) &&
-        l.directions.length > 0
+    if (interactiveEdgePreview) {
+      // Fast 60-FPS pan/zoom preview: draw at most ~1,800 strided visible edges in a single stroke
+      const stride = Math.max(1, Math.ceil(links.length / 1800));
+      const previewAlpha = Math.max(
+        0.08,
+        Math.min(0.45, normalAlpha * Math.min(1, Math.pow(Math.min(1, screenW), 0.85)))
       );
-
-      if (hasReg) {
-        regEdges.push(l);
-      } else {
+      ctx.lineWidth = drawScreenW * invK;
+      ctx.strokeStyle = `rgba(${CONFIG.visuals.colors.EdgeRGB}, ${previewAlpha})`;
+      ctx.beginPath();
+      for (let i = 0; i < links.length; i += stride) {
+        const l = links[i];
+        const s = l.source;
+        const t = l.target;
+        if (!s || !t || s.x == null || s.y == null || t.x == null || t.y == null) continue;
+        if (s.color === transparentColor || t.color === transparentColor) continue;
+        if ((s.isRogue || t.isRogue) && !showRogue) continue;
+        const sx = s.x, sy = s.y, tx = t.x, ty = t.y;
+        if (
+          (sx < minX && tx < minX) ||
+          (sx > maxX && tx > maxX) ||
+          (sy < minY && ty < minY) ||
+          (sy > maxY && ty > maxY)
+        ) {
+          continue;
+        }
+        if (hasCustomVisibility && !window.isEdgeVisible(l)) continue;
         ctx.moveTo(sx, sy);
         ctx.lineTo(tx, ty);
-        batchCount++;
-        if (batchCount >= EDGE_BATCH_SIZE) {
-          ctx.stroke();
-          ctx.beginPath();
-          batchCount = 0;
+      }
+      ctx.stroke();
+    } else {
+      // Full-quality strided multi-pass edge rendering:
+      // Distributes adjacent hub edges evenly across independent compositing passes with
+      // hairline coverage-attenuated alpha so single edges stay subtle and dense bundles glow.
+      const coverage = Math.min(1.0, Math.max(0.05, screenW));
+      const attenuated =
+        coverage < 1.0
+          ? normalAlpha * Math.max(isHeavy ? 0.18 : 0.12, Math.pow(coverage, 1.3))
+          : normalAlpha;
+      const passAlpha = Math.max(isHeavy ? 0.024 : 0.04, Math.min(0.95, attenuated));
+
+      ctx.lineWidth = drawScreenW * invK;
+      ctx.strokeStyle = `rgba(${CONFIG.visuals.colors.EdgeRGB}, ${passAlpha})`;
+
+      // Collect visible normal edge endpoints once so multi-pass stroking is tight & allocation-light
+      const visCoords = [];
+      for (let i = 0; i < links.length; i++) {
+        const l = links[i];
+        if (l === hoveredEdge) continue;
+
+        const s = l.source;
+        const t = l.target;
+        if (
+          !s ||
+          !t ||
+          s.x == null ||
+          s.y == null ||
+          t.x == null ||
+          t.y == null
+        ) {
+          continue;
+        }
+
+        if (s.color === transparentColor || t.color === transparentColor) continue;
+        if ((s.isRogue || t.isRogue) && !showRogue) continue;
+
+        // Viewport culling: skip edges whose bounding box is completely off-screen
+        const sx = s.x;
+        const sy = s.y;
+        const tx = t.x;
+        const ty = t.y;
+        if (
+          (sx < minX && tx < minX) ||
+          (sx > maxX && tx > maxX) ||
+          (sy < minY && ty < minY) ||
+          (sy > maxY && ty > maxY)
+        ) {
+          continue;
+        }
+
+        if (hasCustomVisibility && !window.isEdgeVisible(l)) continue;
+
+        const hasReg = !!(
+          isRegActive &&
+          l.has_regulates &&
+          Array.isArray(l.directions) &&
+          l.directions.length > 0
+        );
+
+        if (hasReg) {
+          regEdges.push(l);
+        } else {
+          visCoords.push(sx, sy, tx, ty);
         }
       }
-    }
 
-    if (batchCount > 0) {
-      ctx.stroke();
+      const visEdgeCount = visCoords.length >>> 2;
+      if (visEdgeCount > 0) {
+        const numPasses =
+          visEdgeCount <= 16
+            ? visEdgeCount
+            : visEdgeCount <= 500
+            ? 16
+            : visEdgeCount <= 150000
+            ? 32
+            : 48;
+        const EDGE_BATCH_SIZE = 15000;
+        const strideInts = numPasses * 4;
+
+        for (let p = 0; p < numPasses; p++) {
+          ctx.beginPath();
+          let batchCount = 0;
+          for (let j = p * 4; j < visCoords.length; j += strideInts) {
+            ctx.moveTo(visCoords[j], visCoords[j + 1]);
+            ctx.lineTo(visCoords[j + 2], visCoords[j + 3]);
+            batchCount++;
+            if (batchCount >= EDGE_BATCH_SIZE) {
+              ctx.stroke();
+              ctx.beginPath();
+              batchCount = 0;
+            }
+          }
+          if (batchCount > 0) {
+            ctx.stroke();
+          }
+        }
+      }
     }
 
     // 2. Render visible regulatory arrows on top of normal edges

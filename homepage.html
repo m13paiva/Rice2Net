@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <title>Rice2Net Homepage</title>
+    <link rel="icon" type="image/png" href="figures/rice2net_icon.png">
     <link rel="stylesheet" href="homepage_styles.css?v=3">
     <script>
         (function initStandaloneHomepageTheme() {
@@ -94,7 +95,7 @@
         </button>
 
         <!-- This remains the background/main image -->
-        <img src="figures/network.png" alt="Rice2Net Network Architecture" class="hero-bg-image">
+        <img src="figures/network.png" alt="Rice2Net Network Architecture" class="hero-bg-image" decoding="async">
 
         <!-- Container holding logo and CTA button side-by-side -->
         <div class="hero-content-wrapper">
@@ -110,14 +111,19 @@
         <div class="readme-content">
 
             <h2>About Rice2Net</h2>
-            <p>Rice2Net is a webtool for the visualization, exploration, and analysis of the rice (<em>Oryza sativa</em>) gene regulatory network (GRN) and coexpression data. The tool interfaces with a Neo4j graph database to render topological data into a force-directed graph. Users filter subnetworks, manipulate node visibility, adjust layout parameters, and cross-reference genes with functional annotations.</p>
+            <p data-hp-only="web">Rice2Net is a webtool for the visualization, exploration, and analysis of the rice (<em>Oryza sativa</em>) gene regulatory network (GRN) and coexpression data. The tool interfaces with a Neo4j graph database to render topological data into a force-directed graph. Users filter subnetworks, manipulate node visibility, adjust layout parameters, and cross-reference genes with functional annotations.</p>
+            <p data-hp-only="desktop"><strong>Rice2Net Desktop</strong> is a standalone, offline desktop application for the visualization, exploration, and analysis of rice (<em>Oryza sativa</em>) gene regulatory networks (GRNs) and functional annotations. Powered by an embedded <strong>Rust + SQLite</strong> engine (requiring no Neo4j server or internet connection), the installer bundles the complete 46,036-gene annotation &amp; ORA knowledge base (<code>rice_metadata.db</code>) and 501 TF–promoter binding motifs / 11.58M binding sites (<code>rice_motifs.db</code>). An optional <strong>Reference Coexpression Network &amp; Clusters</strong> pack (<code>rice_coexpression.db.gz</code>) can be installed or imported offline anytime via <strong>Data Packs</strong>.</p>
 
             <h2>Usage</h2>
-            <p>Rice2Net provides a canvas paired with a control panel. On startup, the application opens on a lightweight empty canvas presenting a start menu with live database status and three quick-start options: <strong>Show Global Network</strong> (loads the full reference network and its 14 precomputed functional clusters), <strong>Filter Subnetwork</strong> (expands <strong>Target Explorer</strong> exclusively to query specific genes on demand), and <strong>Import Network</strong> (expands <strong>Import</strong> exclusively to upload a JSON layout or edge table, or drag &amp; drop directly onto the canvas). Once a network is displayed, users navigate with Pan, Select, and Auto-Fit controls in the top-left toolbar alongside a <strong>Clear Canvas</strong> button that returns immediately to the start menu (or to an Imported Network start menu with <strong>Clear Imports</strong> when working with imported files) without forcing a global network reload. The functionalities are divided into the following sections:</p>
+            <p data-hp-only="web">Rice2Net provides a canvas paired with a control panel. On startup, the application opens on a lightweight empty canvas presenting a start menu with live database status and three quick-start options: <strong>Show Global Network</strong> (loads the full reference network and its 14 precomputed functional clusters), <strong>Filter Subnetwork</strong> (expands <strong>Target Explorer</strong> exclusively to query specific genes on demand), and <strong>Import Network</strong> (expands <strong>Import</strong> exclusively to upload a JSON layout or edge table, or drag &amp; drop directly onto the canvas). Once a network is displayed, users navigate with Pan, Select, and Auto-Fit controls in the top-left toolbar alongside a <strong>Clear Canvas</strong> button that returns immediately to the start menu (or to an Imported Network start menu with <strong>Clear Imports</strong> when working with imported files) without forcing a global network reload. The functionalities are divided into the following sections:</p>
+            <p data-hp-only="desktop" data-hp-coexp="missing">Rice2Net Desktop provides an interactive canvas paired with a control panel. On startup (without the optional coexpression pack installed), the start menu displays local pack status alongside quick-start actions: <strong>Open Sample Network</strong> (explores the bundled 1,223-gene offline sample network immediately), <strong>Filter Subnetwork</strong> (filters an open sample/imported network, or opens <strong>Data Packs</strong> to install the full reference network), <strong>Import Network</strong> (loads your own JSON layout or TSV/CSV edge table with full 46k-gene offline annotations, ORA, and promoter motifs, or drag &amp; drop directly onto the canvas), and <strong>Manage Data Packs</strong>. Once a network is displayed, navigate with Pan, Select, and Auto-Fit controls in the top-left toolbar alongside <strong>Clear Canvas</strong> to return cleanly to the start menu. The functionalities are divided into the following sections:</p>
+            <p data-hp-only="desktop" data-hp-coexp="required">Rice2Net Desktop provides an interactive canvas paired with a control panel. With the optional <strong>Reference Coexpression Network &amp; Clusters</strong> pack installed, the start menu displays offline database status alongside quick-start actions: <strong>Show Global Network</strong> (loads the full 21,169-gene, 1.55M-edge reference network and its 14 precomputed functional clusters), <strong>Filter Subnetwork</strong> (expands <strong>Target Explorer</strong> to query specific genes directly from local SQLite on demand), <strong>Import Network</strong> (loads a JSON layout or TSV/CSV edge table, or drag &amp; drop directly onto the canvas), and <strong>Manage Data Packs</strong>. Once a network is displayed, navigate with Pan, Select, and Auto-Fit controls in the top-left toolbar alongside <strong>Clear Canvas</strong> to return cleanly to the start menu. The functionalities are divided into the following sections:</p>
 
             <details>
                 <summary>Target Explorer</summary>
-                <p>The <strong>Target Explorer</strong> (collapsed by default on startup) allows users to isolate subnetworks based on a list of genes. When the global network is not loaded in memory, subnetwork filtering and node expansion query the Neo4j database directly on demand; when the global or an imported network is loaded, they run in memory.</p>
+                <p data-hp-only="web">The <strong>Target Explorer</strong> (collapsed by default on startup) allows users to isolate subnetworks based on a list of genes. When the global network is not loaded in memory, subnetwork filtering and node expansion query the Neo4j database directly on demand; when the global or an imported network is loaded, they run in memory.</p>
+                <p data-hp-only="desktop" data-hp-coexp="missing">The <strong>Target Explorer</strong> (collapsed by default on startup) allows users to isolate subnetworks based on a list of genes. When exploring the bundled sample network or an imported network, subnetwork filtering and node manipulation run directly in memory. Installing the optional <strong>Reference Coexpression Network &amp; Clusters</strong> pack enables on-demand subnetwork queries and node expansion across the full 1.55M-edge reference network.</p>
+                <p data-hp-only="desktop" data-hp-coexp="required">The <strong>Target Explorer</strong> (collapsed by default on startup) allows users to isolate subnetworks based on a list of genes. When the global network is not loaded in memory, subnetwork filtering and node expansion query the local SQLite coexpression database directly on demand; when the global or an imported network is loaded, they run in memory.</p>
                 <ul>
                     <li><strong>Target Input:</strong> Users input gene queries (RAP-DB IDs, MSU IDs, gene identifiers, or symbols) manually or via a <code>.txt</code> file upload.</li>
                     <li><strong>Z-Score Threshold:</strong> Shown dynamically whenever the loaded network (or reference database metadata) contains edge <code>z_score</code> values (automatically hidden when absent). Min/max bounds adapt to the active network with a default threshold of <code>1.00</code>, and Target Explorer subnetwork filtering and node expansion operate strictly on edges meeting the current slider threshold.</li>
@@ -178,7 +184,8 @@
 
             <details>
                 <summary>Import</summary>
-                <p>The <strong>Import</strong> section allows users to load custom networks or restore saved application states (via file picker or drag-and-drop onto the canvas), overriding the Neo4j database topology while still resolving gene types and annotations on demand.</p>
+                <p data-hp-only="web">The <strong>Import</strong> section allows users to load custom networks or restore saved application states (via file picker or drag-and-drop onto the canvas), overriding the Neo4j database topology while still resolving gene types and annotations on demand.</p>
+                <p data-hp-only="desktop">The <strong>Import</strong> section allows users to load custom networks or restore saved application states (via file picker or drag-and-drop onto the canvas), overriding the default topology while automatically resolving gene types, aliases, functional annotations, ORA terms, and promoter-binding motifs offline against the local SQLite database.</p>
                 <ul>
                     <li><strong>Load Layout JSON:</strong> Restores a network exported via the "Export Layout (.json)" function without recalculating the physics engine. Node types and aliases are hydrated on demand against the database even when the global network is not loaded. When cluster metadata is included, saved clusters are restored and automatically re-analyzed with <strong>ORA</strong> under their saved adjusted p-value threshold. When edge <code>z_score</code> values are present, the Z-Score slider adapts automatically to the imported network's range (default <code>1.00</code>).</li>
                     <li><strong>Load Edges TSV:</strong> Accepts a <code>.tsv</code>, <code>.csv</code>, or <code>.txt</code> file containing Source and Target columns (with optional Weights, Z-scores, Signs, and cluster metadata/columns). The application builds the topology, resolves node types and aliases against the database on demand, calculates a physics layout, configures the Z-Score slider if <code>Z_Score</code> values are present, and restores clusters with automatic <strong>ORA</strong> re-analysis when present.</li>
@@ -187,12 +194,20 @@
             </details>
 
             <h2>Data</h2>
+            <div class="info-note" data-hp-only="desktop" data-hp-coexp="missing">
+                <strong>Installed Offline Data Packs:</strong> Core Gene Annotations &amp; ORA (<code>rice_metadata.db</code>, 46,036 genes) and TF–Promoter Binding Motifs (<code>rice_motifs.db</code>, 501 motifs / 11.58M sites). The optional <strong>Reference Coexpression Network &amp; Clusters</strong> pack is not installed, so reference coexpression documentation is hidden until you install it.
+                <button type="button" class="hp-packs-cta-btn" data-desktop-open-packs="1">Manage Data Packs</button>
+            </div>
+            <div class="info-note" data-hp-only="desktop" data-hp-coexp="required">
+                <strong>Installed Offline Data Packs:</strong> Core Gene Annotations &amp; ORA (<code>rice_metadata.db</code>), TF–Promoter Binding Motifs (<code>rice_motifs.db</code>), and Reference Coexpression Network &amp; Clusters (<code>rice_coexpression.db</code>).
+                <button type="button" class="hp-packs-cta-btn" data-desktop-open-packs="1">Manage Data Packs</button>
+            </div>
             <details>
                 <summary>Annotation Sources</summary>
                 <p>Rice2Net aggregates annotations and sequence identifiers from databases to provide context for each node. The following annotation sources are integrated into the database:</p>
                 <ul>
                     <li><strong>Gene Identifiers:</strong> Primary cross-referencing utilizes <strong>RAP-DB</strong> (Rice Annotation Project) and <strong>MSU</strong> (Michigan State University) locus IDs, alongside gene symbols and GenBank identifiers.</li>
-                    <li><strong>Gene Ontology (GO):</strong> Functional classification terms (Biological Process, Molecular Function, Cellular Component) mapped to EBI QuickGO URLs, with GO DAG parent-child edges (<code>IS_A</code> and <code>PART_OF</code>) stored directly in Neo4j for true-path ORA propagation.</li>
+                    <li><strong>Gene Ontology (GO):</strong> Functional classification terms (Biological Process, Molecular Function, Cellular Component) mapped to EBI QuickGO URLs, with GO DAG parent-child edges (<code>IS_A</code> and <code>PART_OF</code>) pre-propagated <span data-hp-only="web">directly in Neo4j</span><span data-hp-only="desktop">in the local SQLite ORA index</span> for true-path ORA propagation.</li>
                     <li><strong>MapMan:</strong> Ontology bin codes detailing metabolic pathways and cellular processes.</li>
                     <li><strong>KEGG:</strong> (Kyoto Encyclopedia of Genes and Genomes) Mapped pathway codes and network descriptions.</li>
                     <li><strong>UniProt:</strong> Cross-referenced protein database entries containing reviewed status, protein names, and alias mapping.</li>
@@ -200,18 +215,18 @@
                 </ul>
             </details>
 
-            <details>
+            <details data-hp-coexp="required">
                 <summary>Coexpression</summary>
                 <p>The dataset comprises 1402 samples from photosynthetic tissues. Treatments include abiotic stress, physiological conditions, chemical applications, biotic stress, and genetic modifications. Genetic modifications involve mutations influencing chloroplast development.</p>
                 <p style="text-align: center;">
-                  <img src="figures/dataset_comp.png" alt="Overview of the transcriptomic dataset composition across 1402 curated samples." class="hp-figure-img" style="width: 70%;">
+                  <img src="figures/dataset_comp.png" alt="Overview of the transcriptomic dataset composition across 1402 curated samples." class="hp-figure-img" style="width: 70%;" loading="lazy" decoding="async">
                 </p>
                 <p>The reference transcriptome and proteome for Oryza sativa subsp. japonica (genome assembly IRGSP-1.0) were used. Data was sourced from the following NCBI SRA BioProjects: PRJNA1219119, PRJNA609211, PRJNA1255502, PRJNA575016, PRJNA1073311, PRJNA753062, PRJNA890021, PRJNA917024, PRJNA1020267, PRJNA1293730, PRJNA933387, PRJNA350792, PRJNA1174730, PRJNA1198503, PRJNA1068025, PRJNA358135, PRJNA716196, PRJNA532802, PRJNA603205, PRJNA1120955, PRJNA1229755, PRJNA1148223, PRJNA1067293, PRJNA1234113, PRJNA1234517, PRJNA730675, PRJEB64872, PRJNA1036792, PRJNA1121593, PRJNA751936, PRJNA1011474, PRJNA802358, PRJNA894465, PRJNA1019094, PRJNA741871, PRJNA430015, PRJNA601442, PRJNA450806, PRJNA811347, PRJNA1141930, PRJNA1260801, PRJNA1067651, PRJNA790476, PRJNA767196, PRJNA386172, PRJNA609653, PRJNA631179, PRJNA1010774, PRJNA408068, and PRJNA560146.</p>
                 <p>RNA-seq data processing was executed using a standard pipeline. Read trimming and quality filtering were performed applying a sliding window size of 4 and a mean quality threshold of 20. Transcript quantification was carried out with 100 bootstrap samples, and quality control metrics were aggregated. BioProjects exhibiting a mean sample alignment rate below 60% were excluded. Transcript abundances were aggregated into gene counts, and data was normalized to generate Variance Stabilizing Transformation (VST) matrices. Prior to network inference, genes were filtered to retain those maintaining a minimum count of 10 in at least 10% of the dataset, with a cross-dataset variance of ≥ 0.5.</p>
                 <p>The expression matrix was subjected to GRN reconstruction using the Seidr toolkit. An ensemble of six inference algorithms was applied: Pearson correlation, Spearman rank correlation, Partial correlation (PCOR), Random Forests (GENIE3), Context Likelihood of Relatedness (CLR), and Algorithm for the Reconstruction of Accurate Cellular Networks (ARACNE). Seidr's Inverse Rank Product (IRP) method was used to aggregate the networks generated by each algorithm into a consensus network. This consensus network was pruned using Seidr's backbone function with a Z-score threshold of 1.0 to extract the network topology.</p>
             </details>
 
-            <details>
+            <details data-hp-coexp="required">
                 <summary>Network Performance</summary>
                 <p>The global network was evaluated against functional annotations across both Gene Ontology (GO) and MapMan hierarchies:</p>
                 <div style="overflow-x: auto;">
@@ -251,8 +266,8 @@
                 </div>
                 <p>Network saturation analysis evaluated the macro-averaged AUROC across dataset subsets of varying BioProject counts. The macro-averaged AUROC reached a performance plateau at 20 BioProjects for GO and MapMan annotations.</p>
                 <p class="hp-figure-pair">
-                  <img src="figures/violin_half.png" alt="Distributional variance of macro-averaged AUROC" class="hp-figure-img" style="width: 48%;">
-                  <img src="figures/sat_auroc.png" alt="Network performance saturation analysis." class="hp-figure-img" style="width: 48%;">
+                  <img src="figures/violin_half.png" alt="Distributional variance of macro-averaged AUROC" class="hp-figure-img" style="width: 48%;" loading="lazy" decoding="async">
+                  <img src="figures/sat_auroc.png" alt="Network performance saturation analysis." class="hp-figure-img" style="width: 48%;" loading="lazy" decoding="async">
                 </p>
             </details>
 
@@ -263,13 +278,15 @@
 
             <details>
                 <summary>Functional Clusters</summary>
-                <p>Community detection and Over-Representation Analysis (ORA) are integrated directly into Rice2Net's Node.js backend using established open-source libraries and standard statistical methods:</p>
+                <p data-hp-only="web">Community detection and Over-Representation Analysis (ORA) are integrated directly into Rice2Net's Node.js backend using established open-source libraries and standard statistical methods:</p>
+                <p data-hp-only="desktop">Community detection and Over-Representation Analysis (ORA) run 100% offline inside Rice2Net Desktop using the embedded <strong>Infomap WebAssembly</strong> engine and native <strong>Rust + SQLite</strong> statistical engine:</p>
                 <ul>
                     <li><strong>Community Detection (Infomap):</strong> Powered by the official MapEquation C++ <strong>Infomap</strong> core compiled to WebAssembly via <a href="https://github.com/mapequation/infomap" target="_blank" rel="noopener noreferrer"><code>@mapequation/infomap</code></a>, executing deterministic two-level undirected flow partitioning (<code>--two-level --flow-model undirected --seed 42</code>) with configurable <strong>Markov Time</strong>.</li>
-                    <li><strong>Over-Representation Analysis (ORA):</strong> Implements the standard one-sided upper-tail <strong>Hypergeometric test</strong> (equivalent to Fisher's exact test, following the statistical methodology of <strong>g:Profiler</strong>, <strong>clusterProfiler</strong>, and <strong>GOATOOLS</strong>). Exact tail probabilities are computed via <a href="https://github.com/stdlib-js/stats-base-dists-hypergeometric-pmf" target="_blank" rel="noopener noreferrer"><code>@stdlib/stats-base-dists-hypergeometric-pmf</code></a> with per-namespace <strong>Benjamini–Hochberg (BH) FDR</strong> adjustment via <a href="https://github.com/stdlib-js/stats-padjust" target="_blank" rel="noopener noreferrer"><code>@stdlib/stats-padjust</code></a> (matching R's <code>p.adjust(..., method="BH")</code>) across <strong>GO:BP</strong>, <strong>GO:MF</strong>, <strong>GO:CC</strong>, <strong>MapMan</strong> (excluding bin <code>35: not assigned</code>), and <strong>KEGG</strong>.</li>
-                    <li><strong>Ontology Propagation:</strong> Gene Ontology terms are propagated upward using the true-path rule over <code>IS_A</code> and <code>PART_OF</code> DAG edges sourced from the official Gene Ontology <a href="https://current.geneontology.org/ontology/go-basic.obo" target="_blank" rel="noopener noreferrer"><code>go-basic.obo</code></a> ontology and stored directly in Neo4j; MapMan annotations traverse <code>SUBCATEGORY_OF</code> hierarchy edges.</li>
+                    <li><strong>Over-Representation Analysis (ORA):</strong> Implements the standard one-sided upper-tail <strong>Hypergeometric test</strong> (equivalent to Fisher's exact test, following the statistical methodology of <strong>g:Profiler</strong>, <strong>clusterProfiler</strong>, and <strong>GOATOOLS</strong>)<span data-hp-only="web">. Exact tail probabilities are computed via <a href="https://github.com/stdlib-js/stats-base-dists-hypergeometric-pmf" target="_blank" rel="noopener noreferrer"><code>@stdlib/stats-base-dists-hypergeometric-pmf</code></a> with per-namespace <strong>Benjamini–Hochberg (BH) FDR</strong> adjustment via <a href="https://github.com/stdlib-js/stats-padjust" target="_blank" rel="noopener noreferrer"><code>@stdlib/stats-padjust</code></a></span><span data-hp-only="desktop"> with native Rust exact log-gamma tail probabilities and per-namespace <strong>Benjamini–Hochberg (BH) FDR</strong> adjustment</span> (matching R's <code>p.adjust(..., method="BH")</code>) across <strong>GO:BP</strong>, <strong>GO:MF</strong>, <strong>GO:CC</strong>, <strong>MapMan</strong> (excluding bin <code>35: not assigned</code>), and <strong>KEGG</strong>.</li>
+                    <li><strong>Ontology Propagation:</strong> Gene Ontology terms are propagated upward using the true-path rule over <code>IS_A</code> and <code>PART_OF</code> DAG edges sourced from the official Gene Ontology <a href="https://current.geneontology.org/ontology/go-basic.obo" target="_blank" rel="noopener noreferrer"><code>go-basic.obo</code></a> ontology<span data-hp-only="web"> and stored directly in Neo4j</span><span data-hp-only="desktop"> and pre-indexed locally in <code>rice_metadata.db</code></span>; MapMan annotations traverse <code>SUBCATEGORY_OF</code> hierarchy edges.</li>
                 </ul>
-                <p>For instant startup on the global coexpression network, 14 curated functional clusters (<code>Markov Time = 1</code>, global-network annotated background at <code>z &ge; 1.0</code>, <code>FDR &le; 0.05</code>, spanning 19,547 genes and 2,270 precomputed <code>ENRICHED_IN</code> ORA links) are stored in Neo4j:</p>
+                <div data-hp-coexp="required">
+                <p>For instant startup on the global coexpression network, 14 curated functional clusters (<code>Markov Time = 1</code>, global-network annotated background at <code>z &ge; 1.0</code>, <code>FDR &le; 0.05</code>, spanning 19,547 genes and 2,270 precomputed <code>ENRICHED_IN</code> ORA links) are <span data-hp-only="web">stored in Neo4j</span><span data-hp-only="desktop">bundled inside <code>rice_coexpression.db</code></span>:</p>
                 <table class="info-table">
                     <thead>
                         <tr>
@@ -295,16 +312,19 @@
                         <tr><td><strong>C14 - Flower Development</strong></td><td class="num">261</td><td class="num">34</td></tr>
                     </tbody>
                 </table>
+                </div>
             </details>
 
             <details>
                 <summary>Database Statistics</summary>
-                <p>The data is stored in a Neo4j graph database centered on <code>Gene</code> nodes connected to annotation metadata, ontology hierarchies (<code>MapMan</code> <code>SUBCATEGORY_OF</code>; <code>GOTerm</code> <code>IS_A</code> and <code>PART_OF</code>, summarized as <code>SUBCATEGORY</code> in the schematic below), precomputed global <code>Cluster</code> nodes (<code>BELONGS_TO_CLUSTER</code> and <code>ENRICHED_IN</code>, shown as dashed <code>IS_ENRICHED</code> links), and self-referential coexpression and regulatory edges.</p>
-                <p style="text-align: center; margin: 16px 0;">
-                  <img src="figures/db_structure.svg" alt="Node and edge structure of the Neo4j Database." class="hp-figure-img hp-figure-svg" style="width: 55%; display: block; margin: 0 auto;">
+                <p data-hp-only="web">The data is stored in a Neo4j graph database centered on <code>Gene</code> nodes connected to annotation metadata, ontology hierarchies (<code>MapMan</code> <code>SUBCATEGORY_OF</code>; <code>GOTerm</code> <code>IS_A</code> and <code>PART_OF</code>, summarized as <code>SUBCATEGORY</code> in the schematic below), precomputed global <code>Cluster</code> nodes (<code>BELONGS_TO_CLUSTER</code> and <code>ENRICHED_IN</code>, shown as dashed <code>IS_ENRICHED</code> links), and self-referential coexpression and regulatory edges.</p>
+                <p data-hp-only="desktop" data-hp-coexp="missing">Rice2Net Desktop stores all knowledge offline in modular SQLite data packs. The bundled installer includes <code>rice_metadata.db</code> (all 46,036 rice genes, aliases, GO/MapMan/KEGG/UniProt/TF metadata, and pre-propagated ORA index) and <code>rice_motifs.db</code> (501 motifs with PWMs and 11,583,032 FIMO promoter-binding occurrences). Installing the optional <code>rice_coexpression.db.gz</code> pack adds the 1,556,409-edge reference coexpression network and 14 precomputed clusters.</p>
+                <p data-hp-only="desktop" data-hp-coexp="required">Rice2Net Desktop stores all knowledge offline across three modular SQLite data packs exported directly from the canonical Rice2Net graph: <code>rice_metadata.db</code> (annotations &amp; pre-propagated ORA index), <code>rice_motifs.db</code> (motifs, PWMs &amp; TF–promoter binding events), and <code>rice_coexpression.db</code> (signed reference coexpression topology, layout coordinates, and 14 precomputed clusters).</p>
+                <p data-hp-coexp="required" style="text-align: center; margin: 16px 0;">
+                  <img src="figures/db_structure.svg" alt="Node and edge structure of the Rice2Net Database." class="hp-figure-img hp-figure-svg" style="width: 55%; display: block; margin: 0 auto;" loading="lazy" decoding="async">
                 </p>
 
-                <p><strong>Node Statistics</strong> <em>(164,776 total nodes; 21,169 <code>Gene</code> nodes connected in the global coexpression network)</em></p>
+                <p><strong>Node / Entity Statistics</strong> <em data-hp-coexp="required">(164,776 total entities; 21,169 <code>Gene</code> nodes connected in the global coexpression network)</em><em data-hp-only="desktop" data-hp-coexp="missing">(164,762 entities across bundled annotation &amp; motif packs)</em></p>
                 <table class="info-table">
                     <thead>
                         <tr>
@@ -320,11 +340,11 @@
                         <tr><td><code>Motif</code></td><td class="num">501</td></tr>
                         <tr><td><code>Pathway</code></td><td class="num">160</td></tr>
                         <tr><td><code>TFFamily</code></td><td class="num">99</td></tr>
-                        <tr><td><code>Cluster</code></td><td class="num">14</td></tr>
+                        <tr data-hp-coexp="required"><td><code>Cluster</code></td><td class="num">14</td></tr>
                     </tbody>
                 </table>
 
-                <p><strong>Topology and Edge Statistics</strong> <em>(23,976,141 total relationships)</em></p>
+                <p><strong>Topology and Edge Statistics</strong> <em data-hp-coexp="required">(23,976,141 total relationships)</em><em data-hp-only="desktop" data-hp-coexp="missing">(installed annotation &amp; TF–promoter binding packs)</em></p>
                 <table class="info-table">
                     <thead>
                         <tr>
@@ -337,16 +357,16 @@
                     <tbody>
                         <tr><td><code>Motif</code></td><td><code>BINDS</code></td><td><code>Gene</code></td><td class="num">11,583,032</td></tr>
                         <tr><td><code>Gene</code></td><td><code>REGULATES</code></td><td><code>Gene</code></td><td class="num">10,658,049</td></tr>
-                        <tr><td><code>Gene</code></td><td><code>INTERACTS_WITH</code></td><td><code>Gene</code></td><td class="num">1,556,409 <em>(1,447,263 <code>+</code>, 109,146 <code>-</code>)</em></td></tr>
+                        <tr data-hp-coexp="required"><td><code>Gene</code></td><td><code>INTERACTS_WITH</code></td><td><code>Gene</code></td><td class="num">1,556,409 <em>(1,447,263 <code>+</code>, 109,146 <code>-</code>)</em></td></tr>
                         <tr><td><code>Gene</code></td><td><code>HAS_GO_TERM</code></td><td><code>GOTerm</code></td><td class="num">57,794</td></tr>
                         <tr><td><code>Gene</code></td><td><code>HAS_UNIPROT</code></td><td><code>Uniprot</code></td><td class="num">49,005</td></tr>
-                        <tr><td><code>Gene</code></td><td><code>BELONGS_TO_CLUSTER</code></td><td><code>Cluster</code></td><td class="num">19,547</td></tr>
+                        <tr data-hp-coexp="required"><td><code>Gene</code></td><td><code>BELONGS_TO_CLUSTER</code></td><td><code>Cluster</code></td><td class="num">19,547</td></tr>
                         <tr><td><code>Gene</code></td><td><code>HAS_MAPMAN</code></td><td><code>MapMan</code></td><td class="num">16,237</td></tr>
                         <tr><td><code>Gene</code></td><td><code>IN_PATHWAY</code></td><td><code>Pathway</code></td><td class="num">11,261</td></tr>
                         <tr><td><code>GOTerm</code></td><td><code>IS_A</code></td><td><code>GOTerm</code></td><td class="num">9,586</td></tr>
                         <tr><td><code>MapMan</code></td><td><code>SUBCATEGORY_OF</code></td><td><code>MapMan</code></td><td class="num">8,719</td></tr>
                         <tr><td><code>Gene</code></td><td><code>BELONGS_TO_FAMILY</code></td><td><code>TFFamily</code></td><td class="num">2,425</td></tr>
-                        <tr><td><code>Cluster</code></td><td><code>ENRICHED_IN</code></td><td><code>GOTerm</code> / <code>MapMan</code> / <code>Pathway</code></td><td class="num">2,270 <em>(1,399 <code>GOTerm</code>, 780 <code>MapMan</code>, 91 <code>Pathway</code>)</em></td></tr>
+                        <tr data-hp-coexp="required"><td><code>Cluster</code></td><td><code>ENRICHED_IN</code></td><td><code>GOTerm</code> / <code>MapMan</code> / <code>Pathway</code></td><td class="num">2,270 <em>(1,399 <code>GOTerm</code>, 780 <code>MapMan</code>, 91 <code>Pathway</code>)</em></td></tr>
                         <tr><td><code>Gene</code></td><td><code>HAS_MOTIF</code></td><td><code>Motif</code></td><td class="num">984</td></tr>
                         <tr><td><code>GOTerm</code></td><td><code>PART_OF</code></td><td><code>GOTerm</code></td><td class="num">823</td></tr>
                     </tbody>
@@ -379,10 +399,10 @@
 
         <footer>
             <div class="footer-logos">
-                <img src="figures/fct_logo.png" alt="FCT Logo">
-                <img src="figures/gplants_logo.png" alt="GPlantS Logo">
-                <img src="figures/itqb_logo.png" alt="ITQB Logo">
-                <img src="figures/fct_nova_logo.png" alt="FCT NOVA Logo">
+                <img src="figures/fct_logo.png" alt="FCT Logo" loading="lazy" decoding="async">
+                <img src="figures/gplants_logo.png" alt="GPlantS Logo" loading="lazy" decoding="async">
+                <img src="figures/itqb_logo.png" alt="ITQB Logo" loading="lazy" decoding="async">
+                <img src="figures/fct_nova_logo.png" alt="FCT NOVA Logo" loading="lazy" decoding="async">
             </div>
         </footer>
 

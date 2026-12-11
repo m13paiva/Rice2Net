@@ -740,6 +740,23 @@ window.runFilter = async function () {
 
   // On-demand database subnetwork query when global network is not loaded and not in imported mode
   if (!window.IS_IMPORTED_NETWORK && !window.IS_GLOBAL_LOADED) {
+    if (
+      window.RICE2NET_API &&
+      typeof window.RICE2NET_API.isDesktopMode === "function" &&
+      window.RICE2NET_API.isDesktopMode() &&
+      window.NETWORK_META &&
+      window.NETWORK_META.coexpressionInstalled === false
+    ) {
+      if (typeof window.openDesktopPacksModal === "function") {
+        window.openDesktopPacksModal(
+          "Querying the full 1.55M-edge reference network requires the optional Reference Coexpression Network & Clusters pack. Download or import rice_coexpression.db.gz below, or import your own network file."
+        );
+      } else {
+        alert("Please install the optional Reference Coexpression Network pack in Data Packs to query the reference network.");
+      }
+      return;
+    }
+
     if (document.body && document.body.classList) document.body.classList.add("is-loading");
     if (loader) loader.style.display = "block";
     document.getElementById("loader-text").innerText = "QUERYING SUBNETWORK...";

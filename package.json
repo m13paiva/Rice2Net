@@ -1,8 +1,20 @@
 {
+  "name": "rice2net",
+  "version": "2.1.0",
+  "scripts": {
+    "desktop:stage": "node scripts/prepare_desktop_frontend.mjs",
+    "desktop:stage-resources": "node scripts/prepare_desktop_resources.mjs",
+    "desktop:prepare": "node scripts/prepare_desktop_frontend.mjs && node scripts/prepare_desktop_resources.mjs",
+    "desktop:dev": "tauri dev",
+    "desktop:build": "tauri build"
+  },
   "dependencies": {
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
     "neo4j-driver": "^6.0.1"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.0"
   }
 }

@@ -171,8 +171,11 @@
   }
 
   function shouldUseServerGlobalBackground() {
-    const isHttp = !window.RICE2NET_API || window.RICE2NET_API.getMode() === "http";
-    return Boolean(!window.IS_IMPORTED_NETWORK && !window.IS_GLOBAL_LOADED && isHttp);
+    const mode = window.RICE2NET_API ? window.RICE2NET_API.getMode() : "http";
+    const hasBackendGlobal =
+      mode === "http" ||
+      (mode === "tauri" && Boolean(window.NETWORK_META && window.NETWORK_META.coexpressionInstalled));
+    return Boolean(!window.IS_IMPORTED_NETWORK && !window.IS_GLOBAL_LOADED && hasBackendGlobal);
   }
 
   /**
@@ -1055,15 +1058,20 @@
       });
     });
 
-    const blob = new Blob([rows.join("\n")], { type: "text/tab-separated-values" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = clusterId
+    const oraFileName = clusterId
       ? `cluster_${clusterId}_ora.tsv`
       : "community_discovery_ora.tsv";
-    a.click();
-    URL.revokeObjectURL(url);
+    if (typeof window.rice2netSaveFile === "function") {
+      window.rice2netSaveFile(rows.join("\n"), oraFileName, "text/tab-separated-values;charset=utf-8");
+    } else {
+      const blob = new Blob([rows.join("\n")], { type: "text/tab-separated-values" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = oraFileName;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
   };
 
   /**
@@ -1100,13 +1108,18 @@
       );
     });
 
-    const blob = new Blob([rows.join("\n")], { type: "text/tab-separated-values" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `cluster_${cluster.id}_genes.tsv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    const genesFileName = `cluster_${cluster.id}_genes.tsv`;
+    if (typeof window.rice2netSaveFile === "function") {
+      window.rice2netSaveFile(rows.join("\n"), genesFileName, "text/tab-separated-values;charset=utf-8");
+    } else {
+      const blob = new Blob([rows.join("\n")], { type: "text/tab-separated-values" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = genesFileName;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
   };
 
   function getTermLinkHtml(term) {
@@ -1550,13 +1563,18 @@
       const n = nodeLookup.get(item.id) || item;
       return window.getExportNodeId ? window.getExportNodeId(n) : item.id;
     });
-    const blob = new Blob([lines.join("\n") + "\n"], { type: "text/plain" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${oraGenesPopupState.filenameBase}.txt`;
-    a.click();
-    URL.revokeObjectURL(url);
+    const txtFileName = `${oraGenesPopupState.filenameBase}.txt`;
+    if (typeof window.rice2netSaveFile === "function") {
+      window.rice2netSaveFile(lines.join("\n") + "\n", txtFileName, "text/plain;charset=utf-8");
+    } else {
+      const blob = new Blob([lines.join("\n") + "\n"], { type: "text/plain" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = txtFileName;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
   };
 
   window.downloadOraPopupGenesTSV = async function () {
@@ -1570,8 +1588,9 @@
     }
 
     try {
-      const isHttpMode = !window.RICE2NET_API || window.RICE2NET_API.getMode() === "http";
-      const batchSize = isHttpMode ? 500 : items.length;
+      const apiMode = window.RICE2NET_API ? window.RICE2NET_API.getMode() : "http";
+      const isBatchedMode = apiMode === "http" || apiMode === "tauri";
+      const batchSize = isBatchedMode ? (apiMode === "tauri" ? 1000 : 500) : items.length;
       const metaById = new Map();
 
       for (let i = 0; i < items.length; i += batchSize) {
@@ -1673,13 +1692,18 @@
         );
       });
 
-      const blob = new Blob([rows.join("\n")], { type: "text/tab-separated-values" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${oraGenesPopupState.filenameBase}_metadata.tsv`;
-      a.click();
-      URL.revokeObjectURL(url);
+      const metaFileName = `${oraGenesPopupState.filenameBase}_metadata.tsv`;
+      if (typeof window.rice2netSaveFile === "function") {
+        await window.rice2netSaveFile(rows.join("\n"), metaFileName, "text/tab-separated-values;charset=utf-8");
+      } else {
+        const blob = new Blob([rows.join("\n")], { type: "text/tab-separated-values" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = metaFileName;
+        a.click();
+        URL.revokeObjectURL(url);
+      }
     } catch (err) {
       console.error("Failed to download ORA gene metadata TSV:", err);
       alert("Failed to export gene metadata.");

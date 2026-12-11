@@ -213,7 +213,7 @@ window.processClusterDirectory = function (fileList) {
 
 /** Dark Theme Color Palette Definition (high-contrast on #1a1a1a) */
 const DARK_PALETTE = {
-  EdgeRGB: "200, 205, 214",
+  EdgeRGB: "225, 232, 242",
   Transparent: "rgba(0,0,0,0)",
   TF: "#FF3B30",
   Predicted: "#FFD60A",
@@ -581,16 +581,25 @@ window.isHeavyGraph = function () {
 
 /** Canvas Initialization & Resize Handling */
 const canvas = document.getElementById("network-canvas");
-const ctx = canvas.getContext("2d");
+const ctx = canvas.getContext("2d", { alpha: false }) || canvas.getContext("2d");
 let width, height;
+
+let _drawRafId = null;
+window.scheduleDraw = function () {
+  if (_drawRafId !== null) return;
+  _drawRafId = requestAnimationFrame(() => {
+    _drawRafId = null;
+    if (typeof window.draw === "function") window.draw();
+  });
+};
 
 function resize() {
   width = window.innerWidth;
   height = window.innerHeight;
   canvas.width = width;
   canvas.height = height;
-  if (typeof window.draw === "function")
-    requestAnimationFrame(window.draw);
+  if (typeof window.scheduleDraw === "function") window.scheduleDraw();
+  else if (typeof window.draw === "function") requestAnimationFrame(window.draw);
 }
 window.addEventListener("resize", resize);
 resize();

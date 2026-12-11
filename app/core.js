@@ -30,6 +30,7 @@ window.importJSON = function (input) {
           throw new Error("Invalid JSON structure");
 
         window.IS_IMPORTED_NETWORK = true;
+        window.IS_SAMPLE_NETWORK = false;
         window.IS_GLOBAL_LOADED = false;
         window.IS_FILTERED_NETWORK = false;
         window.HAS_LOADED_NETWORK = true;
@@ -403,6 +404,7 @@ window.importEdges = function (input) {
       }
 
       window.IS_IMPORTED_NETWORK = true;
+      window.IS_SAMPLE_NETWORK = false;
       window.IS_GLOBAL_LOADED = false;
       window.IS_FILTERED_NETWORK = false;
       window.HAS_LOADED_NETWORK = true;

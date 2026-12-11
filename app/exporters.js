@@ -86,6 +86,9 @@ function getEdgeExportEndpoints(link) {
  * @param {string} mimeType - MIME content type.
  */
 function downloadFile(content, filename, mimeType) {
+  if (typeof window.rice2netSaveFile === "function") {
+    return window.rice2netSaveFile(content, filename, mimeType);
+  }
   const a = document.createElement("a");
   const blob = new Blob([content], { type: mimeType });
   a.href = URL.createObjectURL(blob);
@@ -209,7 +212,7 @@ function buildExportClusterBundle(visibleNodeMap) {
  * Includes cluster metadata comments (#RICE2NET_*) and Source_Cluster / Target_Cluster
  * columns when clusters are active so re-importing restores clusters and re-runs ORA.
  */
-window.exportTSV = function () {
+window.exportTSV = async function () {
   try {
     if (typeof window.reapplyColors === "function") window.reapplyColors();
 
@@ -309,13 +312,7 @@ window.exportTSV = function () {
 
     if (exportedCount === 0) { alert("No visible edges to export."); return; }
 
-    const blob = new Blob([rows.join("\n")], { type: "text/tab-separated-values" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "network_edges.tsv";
-    a.click();
-    URL.revokeObjectURL(url);
+    await downloadFile(rows.join("\n"), "network_edges.tsv", "text/tab-separated-values;charset=utf-8");
   } catch (e) {
     console.error("Failed to export TSV:", e);
     alert("TSV Export failed. Please check the browser console for details.");
@@ -391,13 +388,7 @@ window.exportJSON = async function () {
     }
 
     const payload = JSON.stringify(exportObj, null, 2);
-    const blob = new Blob([payload], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "network_layout.json";
-    a.click();
-    URL.revokeObjectURL(url);
+    await downloadFile(payload, "network_layout.json", "application/json;charset=utf-8");
   } catch (e) {
     console.error("Failed to export JSON:", e);
     alert("JSON Export failed. Please check the browser console for details.");
@@ -429,8 +420,9 @@ window.exportGenesTSV = async function () {
       if (progressBar) progressBar.style.width = "0%";
     }
 
-    const isHttpMode = !window.RICE2NET_API || window.RICE2NET_API.getMode() === "http";
-    const batchSize = isHttpMode ? 500 : exportNodes.length;
+    const apiMode = window.RICE2NET_API ? window.RICE2NET_API.getMode() : "http";
+    const isBatchedMode = apiMode === "http" || apiMode === "tauri";
+    const batchSize = isBatchedMode ? (apiMode === "tauri" ? 1000 : 500) : exportNodes.length;
     const totalNodes = exportNodes.length;
     const totalBatches = Math.max(1, Math.ceil(totalNodes / batchSize));
 
@@ -532,13 +524,7 @@ window.exportGenesTSV = async function () {
     if (loader) loader.style.display = "none";
 
     const tsvContent = headers.join("\t") + "\n" + rows.join("\n");
-    const blob = new Blob([tsvContent], { type: "text/tab-separated-values" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "genes_list.tsv";
-    a.click();
-    URL.revokeObjectURL(url);
+    await downloadFile(tsvContent, "genes_list.tsv", "text/tab-separated-values;charset=utf-8");
   } catch (e) {
     if (document.getElementById("loader")) document.getElementById("loader").style.display = "none";
     console.error("Failed to export Genes TSV:", e);
@@ -851,10 +837,14 @@ window.exportPNG = function () {
       exportCtx.restore();
 
       const url = exportCanvas.toDataURL("image/png");
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "network_view_highres.png";
-      a.click();
+      if (typeof window.rice2netSaveFile === "function") {
+        window.rice2netSaveFile(url, "network_view_highres.png", "image/png");
+      } else {
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "network_view_highres.png";
+        a.click();
+      }
     } catch (err) {
       console.error("Failed to generate high-res PNG:", err);
       alert("Browser memory limit exceeded for canvas export.");
@@ -974,6 +964,9 @@ function buildPromoterBindTsvRow(edgeMeta, bind, pwmsByMotif = null) {
 }
 
 function downloadTsvFile(content, filename) {
+  if (typeof window.rice2netSaveFile === "function") {
+    return window.rice2netSaveFile(content, filename, "text/tab-separated-values;charset=utf-8");
+  }
   const blob = new Blob([content], { type: "text/tab-separated-values;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -1146,8 +1139,9 @@ window.exportRegulationBindsTSV = async function () {
         ? window.REGULATION_STATE.sources
         : null;
 
-    const isHttpMode = !window.RICE2NET_API || window.RICE2NET_API.getMode() === "http";
-    const batchSize = isHttpMode ? 250 : uniqueQueryPairs.length;
+    const apiMode = window.RICE2NET_API ? window.RICE2NET_API.getMode() : "http";
+    const isBatchedMode = apiMode === "http" || apiMode === "tauri";
+    const batchSize = isBatchedMode ? (apiMode === "tauri" ? 500 : 250) : uniqueQueryPairs.length;
     const totalBatches = Math.max(1, Math.ceil(uniqueQueryPairs.length / batchSize));
     const allBindsByPair = Object.create(null);
     const allPwmsByMotif = Object.create(null);
@@ -1171,7 +1165,7 @@ window.exportRegulationBindsTSV = async function () {
         progressBar.style.width = `${pct}%`;
       }
 
-      if (isHttpMode && totalBatches > 1) {
+      if (isBatchedMode && totalBatches > 1) {
         await new Promise((r) => setTimeout(r, 10));
       }
     }

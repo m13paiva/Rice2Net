@@ -248,16 +248,34 @@ window.setMode = function (mode) {
 
   if (mode === "pan") {
     d3.select(canvas).on(".zoom", null);
-    zoomBehavior.on("zoom", (e) => {
-      transform = e.transform;
-      isInteracting = true;
-      clearTimeout(debounceTimer);
-      debounceTimer = setTimeout(() => {
-        isInteracting = false;
-        requestAnimationFrame(window.draw);
-      }, 2000);
-      requestAnimationFrame(window.draw);
-    });
+    zoomBehavior
+      .on("zoom", (e) => {
+        transform = e.transform;
+        isInteracting = true;
+        clearTimeout(debounceTimer);
+        const settleMs =
+          links.length > 200000 ? 320 : links.length > 3500 ? 140 : 100;
+        debounceTimer = setTimeout(() => {
+          isInteracting = false;
+          if (typeof window.scheduleDraw === "function") window.scheduleDraw();
+          else requestAnimationFrame(window.draw);
+        }, settleMs);
+        if (typeof window.scheduleDraw === "function") window.scheduleDraw();
+        else requestAnimationFrame(window.draw);
+      })
+      .on("end", (e) => {
+        const srcType = e && e.sourceEvent && e.sourceEvent.type;
+        if (
+          isInteracting &&
+          links.length <= 200000 &&
+          (srcType === "mouseup" || srcType === "pointerup" || srcType === "touchend")
+        ) {
+          clearTimeout(debounceTimer);
+          isInteracting = false;
+          if (typeof window.scheduleDraw === "function") window.scheduleDraw();
+          else requestAnimationFrame(window.draw);
+        }
+      });
     d3.select(canvas).call(zoomBehavior);
     d3.select(canvas).on("click", null).on("mousemove", null);
     document.getElementById("tooltip").style.display = "none";
