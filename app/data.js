@@ -521,10 +521,12 @@ async function loadClusters() {
       data.clusters.forEach((cluster, index) => {
         const id = String(cluster.id || `db_${index + 1}`);
         const name = cluster.name;
-        const hasSavedColor = Boolean(cluster.color);
+        const baseColor = cluster.color ? String(cluster.color).trim() : null;
         const color =
-          cluster.color ||
-          CONFIG.visuals.colors.Clusters[index % CONFIG.visuals.colors.Clusters.length];
+          typeof window.resolveClusterColorForTheme === "function"
+            ? window.resolveClusterColorForTheme({ baseColor, userPickedColor: false }, index, THEME)
+            : baseColor ||
+              CONFIG.visuals.colors.Clusters[index % CONFIG.visuals.colors.Clusters.length];
         const geneList = Array.isArray(cluster.genes) ? cluster.genes.map(String) : [];
         const termList = Array.isArray(cluster.terms) ? cluster.terms : [];
 
@@ -532,7 +534,10 @@ async function loadClusters() {
           id,
           name,
           color,
-          customColor: hasSavedColor,
+          baseColor,
+          customColor: Boolean(baseColor),
+          userPickedColor: false,
+          pickedInTheme: null,
           count: geneList.length,
           genes: geneList,
           topTerm: cluster.topTerm || (termList.length > 0 ? termList[0] : null),

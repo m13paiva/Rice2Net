@@ -4,8 +4,59 @@
         <meta charset="UTF-8" />
         <title>Rice2Net</title>
         <script src="vendor/d3.v7.min.js"></script>
-        <link rel="stylesheet" href="style.css?v=18" />
+        <link rel="stylesheet" href="style.css?v=20" />
+        <link rel="stylesheet" href="homepage_styles.css?v=3" />
         <script>
+            window.RICE2NET_THEME_MANUAL = false;
+
+            window.detectSystemTheme = function () {
+                try {
+                    if (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) {
+                        return "light";
+                    }
+                } catch (_) {}
+                return "dark";
+            };
+
+            window.syncHomepageThemeToggle = function () {
+                const isLight = document.documentElement.classList.contains("light-mode") ||
+                    (document.body && document.body.classList.contains("light-mode"));
+                const btn = document.getElementById("homepage-theme-toggle");
+                if (btn) {
+                    btn.setAttribute("aria-pressed", isLight ? "true" : "false");
+                    btn.title = isLight ? "Switch to Dark Mode" : "Switch to Light Mode";
+                    const lbl = btn.querySelector(".hp-theme-label");
+                    if (lbl) lbl.textContent = isLight ? "Dark Mode" : "Light Mode";
+                }
+            };
+
+            window.applyThemeClasses = function (themeName) {
+                const isLight = themeName === "light";
+                document.documentElement.classList.toggle("light-mode", isLight);
+                document.documentElement.setAttribute("data-theme", isLight ? "light" : "dark");
+                if (document.body) {
+                    document.body.classList.toggle("light-mode", isLight);
+                }
+                const themeCheck = document.getElementById("theme-check");
+                if (themeCheck && themeCheck.checked !== isLight) {
+                    themeCheck.checked = isLight;
+                }
+                window.syncHomepageThemeToggle();
+            };
+
+            (function applyInitialThemeEarly() {
+                let initialTheme = window.detectSystemTheme();
+                try {
+                    const saved = sessionStorage.getItem("rice2net-theme-override");
+                    if (saved === "light" || saved === "dark") {
+                        initialTheme = saved;
+                        window.RICE2NET_THEME_MANUAL = true;
+                    }
+                } catch (_) {}
+                window.__INITIAL_THEME__ = initialTheme;
+                window.applyThemeClasses(initialTheme);
+            })();
+
             function enterApp() {
                 const overlay = document.getElementById('homepage-overlay');
                 if (overlay) overlay.style.display = 'none';
@@ -15,8 +66,9 @@
                 const overlay = document.getElementById('homepage-overlay');
                 if (overlay) {
                     overlay.style.display = 'block';
+                    window.syncHomepageThemeToggle();
                 } else {
-                    fetch('homepage.html')
+                    fetch('homepage.html?v=3')
                         .then(response => {
                             if (!response.ok) throw new Error("Could not find homepage.html");
                             return response.text();
@@ -24,18 +76,9 @@
                         .then(html => {
                             const overlayDiv = document.createElement('div');
                             overlayDiv.id = 'homepage-overlay';
-                            overlayDiv.style.position = 'absolute';
-                            overlayDiv.style.top = '0';
-                            overlayDiv.style.left = '0';
-                            overlayDiv.style.width = '100%';
-                            overlayDiv.style.height = '100%';
-                            overlayDiv.style.zIndex = '9999';
-                            overlayDiv.style.backgroundColor = '#ffffff';
-                            overlayDiv.style.overflowY = 'auto';
-                            overlayDiv.style.display = 'block';
                             overlayDiv.innerHTML = html;
 
-                            // Hijacking the button from your injected HTML so it actually works
+                            // Hijack the CTA button so it hides the overlay without reloading
                             const goBtn = overlayDiv.querySelector('.main-title-btn');
                             if (goBtn) {
                                 goBtn.onclick = function(e) {
@@ -44,7 +87,26 @@
                                 };
                             }
 
+                            // Wire up the homepage theme toggle button to stay in sync with the app
+                            const hpThemeBtn = overlayDiv.querySelector('#homepage-theme-toggle');
+                            if (hpThemeBtn) {
+                                hpThemeBtn.onclick = function(e) {
+                                    e.preventDefault();
+                                    const currentlyLight = document.documentElement.classList.contains("light-mode") ||
+                                        (document.body && document.body.classList.contains("light-mode"));
+                                    if (typeof window.toggleTheme === "function") {
+                                        window.toggleTheme(!currentlyLight, { manual: true });
+                                    } else {
+                                        const next = !currentlyLight ? "light" : "dark";
+                                        window.RICE2NET_THEME_MANUAL = true;
+                                        try { sessionStorage.setItem("rice2net-theme-override", next); } catch (_) {}
+                                        window.applyThemeClasses(next);
+                                    }
+                                };
+                            }
+
                             document.body.appendChild(overlayDiv);
+                            window.syncHomepageThemeToggle();
                         })
                         .catch(err => console.error(err));
                 }
@@ -62,6 +124,7 @@
             }
 
             document.addEventListener("DOMContentLoaded", () => {
+                window.applyThemeClasses(window.__INITIAL_THEME__ || window.detectSystemTheme());
                 if (sessionStorage.getItem("skipHomepage") === "true") {
                     sessionStorage.removeItem("skipHomepage");
                     return;
@@ -302,25 +365,15 @@
 
         <div id="tooltip"></div>
 
-        <div id="context-menu" style="display:none; position:absolute; z-index:10001; background:rgba(20,20,20,0.95); border:1px solid #444; border-radius:4px; padding:4px; box-shadow:0 4px 6px rgba(0,0,0,0.5); min-width: 120px;">
-            <div id="cm-expand" class="cm-item" data-tooltip="Add direct database neighbors of this node to the canvas." style="padding:8px 12px; cursor:pointer; color:#eee; font-size:0.9rem; border-bottom:1px solid #333;" onclick="handleContextMenuClick('expand')">Expand</div>
-            <div id="cm-contract" class="cm-item" data-tooltip="Remove degree-1 leaf neighbors attached to this node." style="padding:8px 12px; cursor:pointer; color:#eee; font-size:0.9rem; border-bottom:1px solid #333;" onclick="handleContextMenuClick('contract')">Contract</div>
-            <div id="cm-pop" class="cm-item" data-tooltip="Remove this node and its connected edges from the current view." style="padding:8px 12px; cursor:pointer; color:#eee; font-size:0.9rem;" onclick="handleContextMenuClick('pop')">Pop</div>
+        <div id="context-menu" style="display:none;">
+            <div id="cm-expand" class="cm-item" data-tooltip="Add direct database neighbors of this node to the canvas." onclick="handleContextMenuClick('expand')">Expand</div>
+            <div id="cm-contract" class="cm-item" data-tooltip="Remove degree-1 leaf neighbors attached to this node." onclick="handleContextMenuClick('contract')">Contract</div>
+            <div id="cm-pop" class="cm-item" data-tooltip="Remove this node and its connected edges from the current view." onclick="handleContextMenuClick('pop')">Pop</div>
         </div>
-        <style>
-            .cm-item:hover { background-color: #4db8ff !important; color: #000 !important; }
-        </style>
 
         <div id="sidebar" style="display: flex; flex-direction: column;">
             <div>
-                <h3
-                    style="
-                        margin-top: 0;
-                        border-bottom: 1px solid #444;
-                        padding-bottom: 15px;
-                        margin-bottom: 20px;
-                    "
-                >
+                <h3 class="sidebar-title">
                     Control Panel
                 </h3>
 
@@ -329,14 +382,8 @@
                     <div style="margin-bottom: 15px">
                         <label
                             for="target-input"
+                            class="sidebar-field-label"
                             data-tooltip="Enter target gene IDs or symbols (RAP, MSU, identifier, or symbol), one per line."
-                            style="
-                                font-size: 0.85rem;
-                                font-weight: 600;
-                                color: #ccc;
-                                margin-bottom: 5px;
-                                display: block;
-                            "
                             >Target Genes (One per line)</label
                         >
                         <textarea
@@ -424,14 +471,8 @@
                             <div id="cd-bg-custom-wrap" style="display: none; margin-bottom: 10px;">
                                 <label
                                     for="cd-bg-input"
+                                    class="sidebar-field-label sidebar-field-label-sm"
                                     data-tooltip="Enter custom background gene IDs or symbols (one per line) for ORA."
-                                    style="
-                                        font-size: 0.8rem;
-                                        font-weight: 600;
-                                        color: #ccc;
-                                        margin-bottom: 5px;
-                                        display: block;
-                                    "
                                     >Custom Background Genes</label
                                 >
                                 <textarea
@@ -534,7 +575,7 @@
                     <summary data-tooltip="Adjust visual styling and force-directed layout physics.">Layout</summary>
                     <details>
                         <summary data-tooltip="Customize theme, node sizes, and edge appearance.">Visual Settings</summary>
-                        <div class="theme-toggle-row" data-tooltip="Switch the canvas and floating panels between Dark Mode and Light Mode.">
+                        <div class="theme-toggle-row" data-tooltip="Switch the entire app, homepage, and network palette between Dark Mode and Light Mode.">
                             <label
                                 class="theme-label"
                                 style="
@@ -551,7 +592,7 @@
                                 ><input
                                     type="checkbox"
                                     id="theme-check"
-                                    onchange="toggleTheme(this.checked)" /><span
+                                    onchange="toggleTheme(this.checked, { manual: true })" /><span
                                     class="slider"
                                 ></span
                             ></label>
@@ -697,53 +738,54 @@
                     <summary data-tooltip="Load a saved layout JSON or custom edge table from your computer.">Import</summary>
                     <div style="margin-top: 10px; display: flex; flex-direction: column; gap: 10px;">
                         <div>
-                            <label style="font-size: 0.8rem; color: #bbb">Load JSON (Saved Layout)</label>
+                            <label class="import-label">Load JSON (Saved Layout)</label>
                             <div style="display: flex; gap: 8px; margin-top: 5px;">
                                 <button class="btn btn-export" data-tooltip="Restore a previously exported Rice2Net layout JSON without recalculating node positions." onclick="document.getElementById('import-json-file').click()" style="flex: 1; margin: 0;">Import Layout JSON</button>
                                 <input type="file" id="import-json-file" accept=".json" onchange="importJSON(this)" style="display: none;" />
                             </div>
-                            <div id="import-json-info" style="display: none; align-items: center; justify-content: space-between; margin-top: 8px; font-size: 0.85rem; color: #eee; background: rgba(0,0,0,0.2); padding: 6px 10px; border-radius: 4px; border: 1px solid #444;">
-                                <span id="import-json-name" style="font-family: monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"></span>
-                                <span onclick="revertToEmbeddedNetwork()" style="cursor: pointer; color: #d9534f; font-weight: bold; font-size: 1rem; padding-left: 10px;" data-tooltip="Clear imported file and return to the reference database start menu.">✕</span>
+                            <div id="import-json-info" class="import-file-info" style="display: none;">
+                                <span id="import-json-name" class="import-file-name"></span>
+                                <span onclick="revertToEmbeddedNetwork()" class="import-file-clear" data-tooltip="Clear imported file and return to the reference database start menu.">✕</span>
                             </div>
                         </div>
-                        <div style="border-top: 1px solid #444; padding-top: 10px">
-                            <label style="font-size: 0.8rem; color: #bbb">Load Edges (Recalculate)</label>
+                        <div class="import-divider">
+                            <label class="import-label">Load Edges (Recalculate)</label>
                             <div style="display: flex; gap: 8px; margin-top: 5px;">
                                 <button class="btn btn-export" data-tooltip="Load a custom .tsv, .csv, or .txt edge list, fetch annotations, and calculate a new layout." onclick="document.getElementById('import-edges-file').click()" style="flex: 1; margin: 0;">Import Edges TSV</button>
                                 <input type="file" id="import-edges-file" accept=".txt,.tsv,.csv" onchange="importEdges(this)" style="display: none;" />
                             </div>
-                            <div id="import-edges-info" style="display: none; align-items: center; justify-content: space-between; margin-top: 8px; font-size: 0.85rem; color: #eee; background: rgba(0,0,0,0.2); padding: 6px 10px; border-radius: 4px; border: 1px solid #444;">
-                                <span id="import-edges-name" style="font-family: monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"></span>
-                                <span onclick="revertToEmbeddedNetwork()" style="cursor: pointer; color: #d9534f; font-weight: bold; font-size: 1rem; padding-left: 10px;" data-tooltip="Clear imported file and return to the reference database start menu.">✕</span>
+                            <div id="import-edges-info" class="import-file-info" style="display: none;">
+                                <span id="import-edges-name" class="import-file-name"></span>
+                                <span onclick="revertToEmbeddedNetwork()" class="import-file-clear" data-tooltip="Clear imported file and return to the reference database start menu.">✕</span>
                             </div>
                         </div>
                     </div>
                 </details>
             </div>
 
-            <div style="margin-top: auto; border-top: 1px solid #444; padding-top: 15px; text-align: center;">
+            <div class="sidebar-footer">
                 <button class="btn btn-about" data-tooltip="Open the Rice2Net homepage for complete usage documentation, data sources, and methodology." data-tooltip-hint="false" onclick="showHomepage()">
                     <span>About</span>
-                    <img src="figures/rice2net_logo_dark.png?v=2" alt="Rice2Net" class="about-btn-logo" />
+                    <img src="figures/rice2net_logo_dark.png?v=2" alt="Rice2Net" class="about-btn-logo about-btn-logo-dark" />
+                    <img src="figures/rice2net_logo_light.png?v=2" alt="Rice2Net" class="about-btn-logo about-btn-logo-light" />
                 </button>
             </div>
         </div>
 
-        <script src="app/globals.js?v=12" defer></script>
+        <script src="app/globals.js?v=14" defer></script>
         <script src="app/static_analyze.js?v=4" defer></script>
         <script src="app/api.js?v=14" defer></script>
         <script src="app/core.js?v=17" defer></script>
-        <script src="app/data.js?v=21" defer></script>
-        <script src="app/sim.js?v=7" defer></script>
-        <script src="app/filter.js?v=12" defer></script>
-        <script src="app/kegg.js?v=5" defer></script>
-        <script src="app/controls.js?v=13" defer></script>
-        <script src="app/legends.js?v=12" defer></script>
+        <script src="app/data.js?v=22" defer></script>
+        <script src="app/sim.js?v=8" defer></script>
+        <script src="app/filter.js?v=13" defer></script>
+        <script src="app/kegg.js?v=6" defer></script>
+        <script src="app/controls.js?v=14" defer></script>
+        <script src="app/legends.js?v=13" defer></script>
         <script src="app/graph.js?v=12" defer></script>
-        <script src="app/interactions.js?v=18" defer></script>
-        <script src="app/exporters.js?v=15" defer></script>
-        <script src="app/analyze.js?v=9" defer></script>
-        <script src="app/ui.js?v=13" defer></script>
+        <script src="app/interactions.js?v=19" defer></script>
+        <script src="app/exporters.js?v=16" defer></script>
+        <script src="app/analyze.js?v=10" defer></script>
+        <script src="app/ui.js?v=14" defer></script>
     </body>
 </html>
