@@ -680,7 +680,7 @@ window.resetToFull = async function () {
             ? CONFIG.visuals.colors.Green
             : "#00ff00";
         newNode.typeLabel = "Target Gene";
-        newNode.strokeColor = "#ffffff";
+        newNode.strokeColor = newNode.color;
         newNode.strokeWidth = 2;
       }
       return newNode;
@@ -822,7 +822,7 @@ window.runFilter = async function () {
               ? CONFIG.visuals.colors.Green
               : "#00ff00";
           newNode.typeLabel = "Target Gene";
-          newNode.strokeColor = "#ffffff";
+          newNode.strokeColor = newNode.color;
           newNode.strokeWidth = 2;
         }
         return newNode;
@@ -1029,7 +1029,7 @@ window.runFilter = async function () {
             ? CONFIG.visuals.colors.Green
             : "#00ff00";
         newNode.typeLabel = "Target Gene";
-        newNode.strokeColor = "#ffffff";
+        newNode.strokeColor = newNode.color;
         newNode.strokeWidth = 2;
       }
       return newNode;
@@ -1072,7 +1072,7 @@ window.runFilter = async function () {
             ? CONFIG.visuals.colors.Green
             : "#00ff00";
         newNode.typeLabel = "Target Gene";
-        newNode.strokeColor = "#ffffff";
+        newNode.strokeColor = newNode.color;
         newNode.strokeWidth = 2;
 
         subNodes.push(newNode);

@@ -96,6 +96,9 @@
   }
 
   function pickClusterColor(index) {
+    if (typeof window.resolveClusterColorForTheme === "function") {
+      return window.resolveClusterColorForTheme(null, index, THEME);
+    }
     const palette =
       (CONFIG &&
         CONFIG.visuals &&
@@ -104,7 +107,7 @@
       [];
     if (index < palette.length) return palette[index];
     const hue = Math.round(((index * 137.508) + 25) % 360);
-    const light = THEME === "light" ? 42 : 58;
+    const light = THEME === "light" ? 36 : 58;
     return hslToHex(hue, 78, light);
   }
 
@@ -448,7 +451,10 @@
           moduleId: c.moduleId,
           name: c.name || `Cluster ${idx + 1}`,
           color,
+          baseColor: null,
           customColor: false,
+          userPickedColor: false,
+          pickedInTheme: null,
           count: Array.isArray(c.genes) ? c.genes.length : c.size || 0,
           genes: Array.isArray(c.genes) ? c.genes.map(String) : [],
           topTerm: c.topTerm || null,
@@ -574,7 +580,11 @@
     clusterBundle.items.forEach((raw, idx) => {
       const id = String(raw.id || `imp_${idx + 1}`);
       const name = String(raw.name || `Cluster ${idx + 1}`).trim();
-      const color = raw.color || pickClusterColor(idx);
+      const baseColor = raw.color ? String(raw.color).trim() : null;
+      const color =
+        typeof window.resolveClusterColorForTheme === "function"
+          ? window.resolveClusterColorForTheme({ baseColor, userPickedColor: false }, idx, THEME)
+          : baseColor || pickClusterColor(idx);
       const geneSet = new Set();
       (raw.genes || []).forEach((g) => {
         const key = String(g || "").trim().toLowerCase();
@@ -590,7 +600,10 @@
         id,
         name,
         color,
-        customColor: true,
+        baseColor,
+        customColor: Boolean(baseColor),
+        userPickedColor: false,
+        pickedInTheme: null,
         count: geneList.length,
         genes: geneList,
         topTerm: null,
@@ -713,7 +726,10 @@
     const cluster = CLUSTER_STATE.byId.get(id);
     if (!cluster || !hexColor) return;
     cluster.color = String(hexColor);
+    cluster.baseColor = String(hexColor);
     cluster.customColor = true;
+    cluster.userPickedColor = true;
+    cluster.pickedInTheme = THEME;
 
     document
       .querySelectorAll(`[data-cluster-color-id="${id}"]`)
@@ -1098,14 +1114,14 @@
     if (term.source && term.source.startsWith("GO:")) {
       return `<a href="https://www.ebi.ac.uk/QuickGO/term/${encodeURIComponent(
         term.termId
-      )}" target="_blank" style="color:#4db8ff; text-decoration:none; font-family:monospace;">${tid}</a>`;
+      )}" target="_blank" class="detail-link" style="font-family:monospace;">${tid}</a>`;
     }
     if (term.source === "KEGG" && term.termId) {
       return `<a href="https://www.genome.jp/entry/${encodeURIComponent(
         term.termId
-      )}" target="_blank" style="color:#4db8ff; text-decoration:none; font-family:monospace;">${tid}</a>`;
+      )}" target="_blank" class="detail-link" style="font-family:monospace;">${tid}</a>`;
     }
-    return `<span style="font-family:monospace; color:#4db8ff;">${tid}</span>`;
+    return `<span class="detail-code-accent">${tid}</span>`;
   }
 
   function buildNodeLookupMap() {
@@ -1149,7 +1165,7 @@
       .slice(0, 60)
       .map((gid) => {
         const display = formatGeneLabel(gid, nodeLookup, infoById.get(String(gid)));
-        return `<span title="${escapeHtml(gid)}" style="font-size:0.78rem; color:#4db8ff; cursor:pointer; margin-right:8px;" onclick="window.inspectGeneFromOra('${escapeHtml(
+        return `<span title="${escapeHtml(gid)}" class="detail-link" style="font-size:0.78rem; margin-right:8px;" onclick="window.inspectGeneFromOra('${escapeHtml(
           gid
         )}')">${escapeHtml(display)}</span>`;
       })
@@ -1216,7 +1232,7 @@
       if (Array.isArray(res && res.geneInfo)) term._geneInfo = res.geneInfo;
       targetDiv.innerHTML = renderGeneLinksHtml(term.genes, term._geneInfo);
     } catch (err) {
-      targetDiv.innerHTML = `<span style="color:#ff8a80; font-size:0.76rem;">Could not load overlap genes.</span>`;
+      targetDiv.innerHTML = `<span class="detail-status-error" style="font-size:0.76rem; padding:0;">Could not load overlap genes.</span>`;
     }
   };
 
@@ -1290,7 +1306,7 @@
           }</td></tr>`;
 
     const noticeHtml = st.notice
-      ? `<div style="font-size:0.78rem; padding:6px 10px; border-radius:4px; background:rgba(255,193,7,0.12); border:1px solid rgba(255,193,7,0.35); color:#ffd54f;">${escapeHtml(
+      ? `<div class="ora-notice-banner">${escapeHtml(
           st.notice
         )}</div>`
       : "";
@@ -1833,7 +1849,7 @@
             <td>
               <div>${escapeHtml(t.name)}</div>
               <details style="margin:4px 0 0 0; padding:0; border:none;" ${onToggleAttr}>
-                <summary style="font-size:0.75rem; color:#888; margin:0; font-weight:normal;">Genes (${t.overlap})</summary>
+                <summary style="font-size:0.75rem; color:var(--text-subtle); margin:0; font-weight:normal; cursor:pointer;">Genes (${t.overlap})</summary>
                 <div class="ora-genes-slot" style="margin-top:4px; line-height:1.5; word-break:break-word;">${genesContent}</div>
               </details>
             </td>
@@ -2047,6 +2063,15 @@
     if (tooltip) tooltip.style.display = "none";
 
     renderOraModalContent();
+  };
+
+  window.refreshOraModalForTheme = function () {
+    if (isOraModalOpen && !isInspectingGeneFromPopup) {
+      renderOraModalContent();
+    }
+    if (oraGenesPopupState) {
+      renderOraGenesPopup();
+    }
   };
 
   // =========================================================================

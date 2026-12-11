@@ -46,22 +46,22 @@ function initLegendStructure() {
 
   target = document.createElement("div");
   target.id = "legend-target";
+  target.className = "legend-divider";
   target.style.display = "none";
   target.style.flexDirection = "column";
   target.style.marginTop = "5px";
   target.style.paddingTop = "5px";
-  target.style.borderTop = "1px solid #444";
   target.style.pointerEvents = "auto";
   legend.appendChild(target);
 
   edges = document.createElement("div");
   edges.id = "legend-edges";
+  edges.className = "legend-divider";
   edges.style.display = "flex";
   edges.style.flexDirection = "column";
   edges.style.gap = "4px";
   edges.style.marginTop = "10px";
   edges.style.paddingTop = "10px";
-  edges.style.borderTop = "1px solid #444";
   edges.style.pointerEvents = "auto";
   legend.appendChild(edges);
 
@@ -115,7 +115,7 @@ window.renderTargetLegend = function () {
           <div style="width:10px; height:10px; border-radius:50%; background:${displayColor};"></div>
         </div>
         <span style="padding-left: 8px;">Target Gene</span>
-        <div onclick="event.stopPropagation(); window.toggleType('Target')" style="cursor:pointer; display:flex; align-items:center; justify-content:center; color:#bbb; pointer-events:auto;" data-tooltip="Toggle highlight and visibility for Target Genes.">
+        <div class="legend-eye-btn" onclick="event.stopPropagation(); window.toggleType('Target')" data-tooltip="Toggle highlight and visibility for Target Genes.">
           ${getIcon(st)}
         </div>
       </div>
@@ -175,7 +175,7 @@ window.renderTypeLegend = function () {
   };
 
   container.innerHTML =
-    `<div style="font-size:0.8rem; color:#888; margin-bottom:4px; font-weight:bold; text-align:right; padding-right:4px;">TYPES</div>` +
+    `<div class="legend-section-header">TYPES</div>` +
     items.map((item) => {
       let st = item.state;
       if (st === true) st = 2;
@@ -193,7 +193,7 @@ window.renderTypeLegend = function () {
           ${markerHtml({ ...item, state: st })}
         </div>
         <span style="padding-left: 8px;">${item.label}</span>
-        <div onclick="event.stopPropagation(); window.toggleType('${item.key}')" style="cursor:pointer; display:flex; align-items:center; justify-content:center; color:#bbb; pointer-events:auto;" data-tooltip="${tipText}">
+        <div class="legend-eye-btn" onclick="event.stopPropagation(); window.toggleType('${item.key}')" data-tooltip="${tipText}">
           ${getIcon(st)}
         </div>
       </div>
@@ -230,7 +230,7 @@ window.renderEdgeLegend = function () {
   }
 
   container.innerHTML =
-    `<div style="font-size:0.8rem; color:#888; margin-bottom:4px; font-weight:bold; text-align:right; padding-right:4px;">EDGE TYPES</div>` +
+    `<div class="legend-section-header">EDGE TYPES</div>` +
     items.map((item) => {
       let st = VISIBILITY_STATE[item.key] ?? (item.key === "EdgeCoexp" ? 2 : 0);
       const opacity = st === 0 ? "0.4" : "1";
@@ -244,7 +244,7 @@ window.renderEdgeLegend = function () {
         <div style="display:grid; grid-template-columns: 24px 1fr 30px; align-items:center; font-size:0.85rem; opacity:${opacity}; transition: opacity 0.2s; cursor:default; pointer-events:auto; margin-bottom: 6px;">
           <div style="display:flex; align-items:center; justify-content:center;">${item.icon}</div>
           <span style="padding-left: 8px;">${item.label}</span>
-          <div onclick="event.stopPropagation(); window.toggleEdgeType('${item.key}')" style="cursor:pointer; display:flex; align-items:center; justify-content:center; color:#bbb;" data-tooltip="${edgeTip}">
+          <div class="legend-eye-btn" onclick="event.stopPropagation(); window.toggleEdgeType('${item.key}')" data-tooltip="${edgeTip}">
             ${getIcon(st)}
           </div>
         </div>
@@ -325,10 +325,10 @@ window.renderClusterLegend = function () {
     return;
   }
 
+  container.classList.add("legend-divider");
   container.style.display = "block";
   container.style.marginTop = "10px";
   container.style.paddingTop = "10px";
-  container.style.borderTop = "1px solid #444";
 
   const existingDetails = container.querySelector("details");
   const isOpen = !existingDetails || existingDetails.hasAttribute("open") ? "open" : "";
@@ -341,12 +341,12 @@ window.renderClusterLegend = function () {
 
   const headerHtml = `
     <details ${isOpen} style="width:100%; pointer-events:auto;">
-      <summary style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; padding-right:4px; font-size:0.8rem; color:#888; font-weight:bold; cursor:pointer; list-style:none; user-select:none; pointer-events:auto;">
+      <summary class="legend-cluster-summary">
         <div style="display:flex; align-items:center; gap:5px;">
           <svg class="dropdown-arrow" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" style="transition: transform 0.2s;"><polyline points="6 9 12 15 18 9"></polyline></svg>
           <span>CLUSTERS (${CLUSTER_STATE.legend.length})</span>
         </div>
-        <div style="display:flex; align-items:center; gap:4px; color:#bbb; pointer-events:auto;">
+        <div class="legend-cluster-actions">
           <button type="button" class="cluster-icon-btn" onclick="event.preventDefault(); event.stopPropagation(); window.openClusterOraModal()" data-tooltip="Open the ORA enrichment report for active clusters.">${headerOraIcon}</button>
           <button type="button" class="cluster-icon-btn" onclick="event.preventDefault(); event.stopPropagation(); window.toggleAllClusters()" data-tooltip="${allActive ? "Hide all functional cluster highlights." : "Show all functional cluster highlights."}">${headerIcon}</button>
         </div>

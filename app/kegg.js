@@ -78,11 +78,11 @@ window.KEGG.renderSection = function (node) {
       const codeJs = escJsSingleQuoted(code);
 
       return `
-        <tr style="border-bottom:1px solid #333;">
-          <td style="padding:6px 4px; font-family:monospace; color:#4db8ff;">${escHtml(code)}</td>
-          <td style="padding:6px 4px;">${escHtml(name)}</td>
-          <td style="padding:6px 4px; text-align:center; display:flex; justify-content:center; gap:8px;">
-            <a href="${linkUrl}" target="_blank" title="Open in New Tab" style="color:#eee; text-decoration:none;">
+        <tr>
+          <td class="detail-code-accent">${escHtml(code)}</td>
+          <td>${escHtml(name)}</td>
+          <td style="text-align:center; display:flex; justify-content:center; gap:10px;">
+            <a href="${linkUrl}" target="_blank" title="Open in New Tab" class="detail-action-icon">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
                 <polyline points="15 3 21 3 21 9"></polyline>
@@ -90,7 +90,7 @@ window.KEGG.renderSection = function (node) {
               </svg>
             </a>
 
-            <div style="cursor:pointer; color:#aaa;" title="Preview Here"
+            <div class="detail-action-icon" title="Preview Here"
                  onclick="window.toggleKeggPreview('${codeJs}', '${geneIdJs}')">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
@@ -104,20 +104,22 @@ window.KEGG.renderSection = function (node) {
     .join("");
 
   return `
-    <details open style="margin-top:15px; border-top:1px solid #444; padding-top:10px;">
-      <summary style="font-size:0.9rem; margin-bottom:10px; color:#bbb; cursor:pointer;">
+    <details open class="detail-section">
+      <summary class="detail-section-summary">
         KEGG PATHWAYS
       </summary>
-      <table style="width:100%; border-collapse:collapse; font-size:0.9rem; color:#eee;">
-        <thead>
-          <tr style="border-bottom:1px solid #555;">
-            <th style="text-align:left; padding:4px; color:#bbb;">Code</th>
-            <th style="text-align:left; padding:4px; color:#bbb;">Name</th>
-            <th style="text-align:center; padding:4px; color:#bbb;">Actions</th>
-          </tr>
-        </thead>
-        <tbody>${rows}</tbody>
-      </table>
+      <div class="detail-table-box">
+        <table class="detail-table">
+          <thead>
+            <tr>
+              <th>Code</th>
+              <th>Name</th>
+              <th style="text-align:center;">Actions</th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
     </details>
   `;
 };
