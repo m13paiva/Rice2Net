@@ -3,18 +3,103 @@
 <head>
     <meta charset="UTF-8">
     <title>Rice2Net Homepage</title>
-    <link rel="stylesheet" href="homepage_styles.css?v=2">
+    <link rel="stylesheet" href="homepage_styles.css?v=3">
+    <script>
+        (function initStandaloneHomepageTheme() {
+            function detectTheme() {
+                try {
+                    const saved = sessionStorage.getItem("rice2net-theme-override");
+                    if (saved === "light" || saved === "dark") return saved;
+                } catch (_) {}
+                try {
+                    if (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) {
+                        return "light";
+                    }
+                } catch (_) {}
+                return "dark";
+            }
+
+            function applyStandalone(themeName) {
+                const isLight = themeName === "light";
+                document.documentElement.classList.toggle("light-mode", isLight);
+                document.documentElement.setAttribute("data-theme", isLight ? "light" : "dark");
+                if (document.body) document.body.classList.toggle("light-mode", isLight);
+                const btn = document.getElementById("homepage-theme-toggle");
+                if (btn) {
+                    btn.setAttribute("aria-pressed", isLight ? "true" : "false");
+                    btn.title = isLight ? "Switch to Dark Mode" : "Switch to Light Mode";
+                    const lbl = btn.querySelector(".hp-theme-label");
+                    if (lbl) lbl.textContent = isLight ? "Dark Mode" : "Light Mode";
+                }
+            }
+
+            let manual = false;
+            try {
+                const saved = sessionStorage.getItem("rice2net-theme-override");
+                if (saved === "light" || saved === "dark") manual = true;
+            } catch (_) {}
+
+            applyStandalone(detectTheme());
+
+            document.addEventListener("DOMContentLoaded", function () {
+                applyStandalone(detectTheme());
+                const goBtn = document.querySelector(".main-title-btn");
+                if (goBtn) {
+                    goBtn.addEventListener("click", function () {
+                        try { sessionStorage.setItem("skipHomepage", "true"); } catch (_) {}
+                    });
+                }
+                const btn = document.getElementById("homepage-theme-toggle");
+                if (btn) {
+                    btn.addEventListener("click", function () {
+                        const next = document.documentElement.classList.contains("light-mode") ? "dark" : "light";
+                        manual = true;
+                        try { sessionStorage.setItem("rice2net-theme-override", next); } catch (_) {}
+                        applyStandalone(next);
+                    });
+                }
+                if (window.matchMedia) {
+                    const mq = window.matchMedia("(prefers-color-scheme: light)");
+                    const onChange = function (e) {
+                        if (manual) return;
+                        applyStandalone(e.matches ? "light" : "dark");
+                    };
+                    if (typeof mq.addEventListener === "function") mq.addEventListener("change", onChange);
+                    else if (typeof mq.addListener === "function") mq.addListener(onChange);
+                }
+            });
+        })();
+    </script>
 </head>
 <body>
     <div class="homepage-wrapper">
 
     <div class="hero-section">
+        <button type="button" id="homepage-theme-toggle" class="homepage-theme-btn" aria-label="Toggle color theme" title="Switch to Light Mode">
+            <svg class="hp-theme-icon hp-icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="5"></circle>
+                <line x1="12" y1="1" x2="12" y2="3"></line>
+                <line x1="12" y1="21" x2="12" y2="23"></line>
+                <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+                <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+                <line x1="1" y1="12" x2="3" y2="12"></line>
+                <line x1="21" y1="12" x2="23" y2="12"></line>
+                <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+                <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+            </svg>
+            <svg class="hp-theme-icon hp-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+            </svg>
+            <span class="hp-theme-label">Light Mode</span>
+        </button>
+
         <!-- This remains the background/main image -->
         <img src="figures/network.png" alt="Rice2Net Network Architecture" class="hero-bg-image">
 
-        <!-- New container to hold logo and button side-by-side -->
+        <!-- Container holding logo and CTA button side-by-side -->
         <div class="hero-content-wrapper">
-            <img src="figures/rice2net_logo2.png" alt="Rice2Net Logo" class="hero-logo">
+            <img src="figures/rice2net_logo_dark.png?v=2" alt="Rice2Net Logo" class="hero-logo hero-logo-dark">
+            <img src="figures/rice2net_logo_light.png?v=2" alt="Rice2Net Logo" class="hero-logo hero-logo-light">
 
             <a href="index.html" class="main-title-btn">
                 <span class="subtitle">Go to App</span>
@@ -28,21 +113,42 @@
             <p>Rice2Net is a webtool for the visualization, exploration, and analysis of the rice (<em>Oryza sativa</em>) gene regulatory network (GRN) and coexpression data. The tool interfaces with a Neo4j graph database to render topological data into a force-directed graph. Users filter subnetworks, manipulate node visibility, adjust layout parameters, and cross-reference genes with functional annotations.</p>
 
             <h2>Usage</h2>
-            <p>Rice2Net provides a canvas paired with a control panel. By default, the application loads a topological overview of the database. Users navigate the canvas using Pan and Select modes located in the toolbar, and interact with nodes to view metadata. The functionalities are divided into the following sections:</p>
+            <p>Rice2Net provides a canvas paired with a control panel. On startup, the application opens on a lightweight empty canvas presenting a start menu with live database status and three quick-start options: <strong>Show Global Network</strong> (loads the full reference network and its 14 precomputed functional clusters), <strong>Filter Subnetwork</strong> (expands <strong>Target Explorer</strong> exclusively to query specific genes on demand), and <strong>Import Network</strong> (expands <strong>Import</strong> exclusively to upload a JSON layout or edge table, or drag &amp; drop directly onto the canvas). Once a network is displayed, users navigate with Pan, Select, and Auto-Fit controls in the top-left toolbar alongside a <strong>Clear Canvas</strong> button that returns immediately to the start menu (or to an Imported Network start menu with <strong>Clear Imports</strong> when working with imported files) without forcing a global network reload. The functionalities are divided into the following sections:</p>
 
             <details>
                 <summary>Target Explorer</summary>
-                <p>The <strong>Target Explorer</strong> allows users to isolate subnetworks based on a list of genes.</p>
+                <p>The <strong>Target Explorer</strong> (collapsed by default on startup) allows users to isolate subnetworks based on a list of genes. When the global network is not loaded in memory, subnetwork filtering and node expansion query the Neo4j database directly on demand; when the global or an imported network is loaded, they run in memory.</p>
                 <ul>
                     <li><strong>Target Input:</strong> Users input gene queries (RAP-DB IDs, MSU IDs, gene identifiers, or symbols) manually or via a <code>.txt</code> file upload.</li>
+                    <li><strong>Z-Score Threshold:</strong> Shown dynamically whenever the loaded network (or reference database metadata) contains edge <code>z_score</code> values (automatically hidden when absent). Min/max bounds adapt to the active network with a default threshold of <code>1.00</code>, and Target Explorer subnetwork filtering and node expansion operate strictly on edges meeting the current slider threshold.</li>
                     <li><strong>Search Depth:</strong> Determines how many topological steps (edges) away from the target genes the network traverses to pull in neighboring nodes.</li>
                     <li><strong>Prune Dead Ends:</strong> A toggle that removes "leaf" nodes (nodes with a degree of 1) from the filtered subnetwork, retaining the interconnected graph.</li>
                     <li><strong>Connect Neighbors:</strong> This toggle dictates graph traversal logic during subnetwork filtering. When enabled, the filter identifies and draws edges between nodes in the target subset and their retrieved neighbors. When disabled, the filter draws edges radiating from the initial target nodes, resulting in a radial topology. This logic applies to graph manipulation: when enabled during node expansion, the system draws edges between introduced nodes and existing nodes on the canvas. When disabled, introduced nodes connect exclusively to the expanded parent node.</li>
                     <li><strong>Graph Manipulation:</strong> While in "Select" mode, right-clicking a node reveals manipulation options:
                         <ul>
-                            <li><strong>Expand:</strong> Fetches and renders database neighbors of a leaf node.</li>
+                            <li><strong>Expand:</strong> Checks for additional database neighbors at the active Z-Score threshold and fetches/renders missing 1st-degree neighbors (and optional cross-edges) onto the canvas.</li>
                             <li><strong>Contract:</strong> Removes leaf nodes attached to the selected node.</li>
-                            <li><strong>Pop:</strong> Deletes the selected node from the visualization.</li>
+                            <li><strong>Pop:</strong> Deletes the selected node from the visualization (returning to the start menu if the last node is removed).</li>
+                        </ul>
+                    </li>
+                </ul>
+            </details>
+
+            <details>
+                <summary>Analyze</summary>
+                <p>The <strong>Analyze</strong> panel executes in-app analyses strictly on the currently visible nodes and edges displayed on the canvas.</p>
+                <ul>
+                    <li><strong>Community Discovery:</strong> Collapsed by default inside <em>Analyze</em>. Partitions the visible graph using two-level undirected <strong>Infomap</strong> (WebAssembly) and evaluates <strong>ORA (Over-Representation Analysis)</strong> via exact upper-tail Hypergeometric tests with per-source Benjamini–Hochberg FDR across <strong>GO:BP</strong>, <strong>GO:MF</strong>, <strong>GO:CC</strong> (with true-path GO DAG propagation), <strong>MapMan</strong>, and <strong>KEGG</strong>.
+                        <ul>
+                            <li><strong>Parameters:</strong> Configure <strong>Markov Time</strong> (default <code>1</code>), <strong>Background Gene Set</strong> (<em>All genes in global network</em> [default, at the active Z-Score threshold], <em>All genes in rice genome</em>, or <em>Custom list</em> via text/file input), <strong>Background Gene Scope</strong> (<em>Only annotated</em> or <em>All genes</em>), and <strong>Adjusted p-value Threshold</strong> (default <code>0.05</code>).</li>
+                            <li><strong>Interactive Clusters &amp; ORA Report:</strong> Only clusters with significant ORA terms are displayed. Use the legend to recolor clusters, toggle visibility, or click any cluster name (or the header ORA icon) to open the <strong>ORA Report</strong> modal, where clusters can be renamed, merged, or deleted. The report includes source filters, multi-parameter sorting, horizontal <strong>Fold</strong> bar plots, clickable <code>X</code>/<code>Y</code> overlap gene popups (with Node Details links and <code>.tsv</code>/<code>.txt</code> downloads), and TSV exports.</li>
+                        </ul>
+                    </li>
+                    <li><strong>Promoter-Binding Motifs:</strong> Queries TF–promoter regulatory edges across the visible graph filtered by selectable motif sources (<strong>PlantTFDB</strong>, <strong>JASPAR Core</strong>, <strong>JASPAR Unvalidated</strong>, and <strong>CIS-BP</strong>).
+                        <ul>
+                            <li><strong>Regulation Discovery &amp; Legend:</strong> Running a search replaces prior regulation results, draws directional regulatory arrows, and adds <strong>Regulation</strong> to the Edge Legend (initially visible) for instant show/hide toggling without re-querying the database.</li>
+                            <li><strong>Export Binding Events (.tsv):</strong> Shown inside <em>Promoter-Binding Motifs</em> once regulatory edges are found. Batch-exports a <code>.tsv</code> table (<code>promoter_binding_events.tsv</code>) for every visible directed regulation edge containing all source-filtered TF–promoter binding events (<code>Source</code>, <code>Target</code>, <code>Weight</code>, <code>Z_Score</code>, <code>Sign</code>, <code>Motif_ID</code>, <code>Motif_Source</code>, <code>Matched_Sequence</code>, <code>Strand</code>, <code>Position</code>, <code>Position_Start</code>, <code>Position_Stop</code>, <code>P_Value</code>, <code>Q_Value</code>, <code>Occurrence</code>, and <code>PWM</code> as a JSON <code>[A, C, G, T]</code> probability matrix), respecting the active <strong>Locus ID Format</strong>.</li>
+                            <li><strong>Edge Details, Motif Sequence Logos &amp; Single-Edge Download:</strong> Clicking any regulatory edge in Select mode displays its source-filtered TF–promoter binding events table with a <strong>Motif</strong> column showing each motif ID above its vector SVG DNA sequence logo computed from its PWM (information content in bits). Clicking any logo opens an enlarged preview with consensus sequence, per-position bit breakdowns, and <strong>Download Logo (.svg)</strong> / <strong>Download PWM (.tsv)</strong> options, alongside a <strong>Download (.tsv)</strong> button to export that individual edge's binding events and PWMs (<code>promoter_binding_&lt;Source&gt;_to_&lt;Target&gt;.tsv</code>).</li>
                         </ul>
                     </li>
                 </ul>
@@ -62,21 +168,21 @@
                 <summary>Export</summary>
                 <p>The <strong>Export</strong> suite allows users to extract visualizations and tabular data.</p>
                 <ul>
-                    <li><strong>Locus ID Format:</strong> A toggle that defines whether exported data files prioritize RAP-DB or MSU formatting for gene identifiers.</li>
-                    <li><strong>Export Image (.png):</strong> Generates a snapshot of the canvas. A "Show all edges" toggle forces the renderer to paint edges connected to transparent (hidden) nodes.</li>
-                    <li><strong>Export Edges (.tsv):</strong> Downloads visible topological links, including source/target mapping, edge weights, IRP scores, directionality flags, and interaction signs (<code>+</code>/<code>-</code>).</li>
-                    <li><strong>Export Layout (.json):</strong> Saves spatial coordinates (<code>x</code>, <code>y</code>), visibility states, and metadata of the canvas, allowing the user to import and restore the visualization.</li>
-                    <li><strong>Export Genes (.tsv):</strong> Downloads a tabular list of visible genes along with flattened metadata columns (Symbol, Transcription Factor families, mapped pathways).</li>
+                    <li><strong>Locus ID Format:</strong> A toggle that defines whether exported data files (Edges, Genes, ORA gene lists, and Promoter-Binding Events) prioritize RAP-DB or MSU formatting for gene identifiers.</li>
+                    <li><strong>Export Image (.png):</strong> Generates a high-resolution snapshot of the canvas and active node/cluster legends. A "Show all edges" toggle forces the renderer to paint edges connected to transparent (hidden) nodes.</li>
+                    <li><strong>Export Edges (.tsv):</strong> Downloads visible topological links, including source/target mapping, edge weights, Z-scores (when present), directionality flags, interaction signs (<code>+</code>/<code>-</code>), and active cluster metadata (names, colors, p-value threshold, and <code>Source_Cluster</code> / <code>Target_Cluster</code> columns).</li>
+                    <li><strong>Export Layout (.json):</strong> Saves spatial coordinates (<code>x</code>, <code>y</code>), node/edge metadata (including <code>weight</code>, <code>z_score</code>, and <code>sign</code>), and active cluster definitions (genes, names, colors, and ORA threshold), allowing the user to import and restore the visualization.</li>
+                    <li><strong>Export Genes (.tsv):</strong> Downloads a tabular list of visible genes along with flattened metadata columns (Cluster ID/Name/Color/Threshold, Symbol, Transcription Factor families, GO terms, KEGG pathways, MapMan bins, and UniProt entries).</li>
                 </ul>
             </details>
 
             <details>
                 <summary>Import</summary>
-                <p>The <strong>Import</strong> section allows users to load networks or restore saved application states, overriding the Neo4j database connection.</p>
+                <p>The <strong>Import</strong> section allows users to load custom networks or restore saved application states (via file picker or drag-and-drop onto the canvas), overriding the Neo4j database topology while still resolving gene types and annotations on demand.</p>
                 <ul>
-                    <li><strong>Load Layout JSON:</strong> Restores a network exported via the "Export Layout (.json)" function. This restores spatial positioning without recalculating the physics engine.</li>
-                    <li><strong>Load Edges TSV:</strong> Accepts a <code>.tsv</code>, <code>.csv</code>, or <code>.txt</code> file containing Source and Target columns (with Weights). The application builds the topology, queries the database for metadata, and calculates a physics layout.</li>
-                    <li><strong>Revert to Database:</strong> An active import displays its filename in the panel alongside an "✕" button. Clicking this button clears the imported data and restores the network from the database.</li>
+                    <li><strong>Load Layout JSON:</strong> Restores a network exported via the "Export Layout (.json)" function without recalculating the physics engine. Node types and aliases are hydrated on demand against the database even when the global network is not loaded. When cluster metadata is included, saved clusters are restored and automatically re-analyzed with <strong>ORA</strong> under their saved adjusted p-value threshold. When edge <code>z_score</code> values are present, the Z-Score slider adapts automatically to the imported network's range (default <code>1.00</code>).</li>
+                    <li><strong>Load Edges TSV:</strong> Accepts a <code>.tsv</code>, <code>.csv</code>, or <code>.txt</code> file containing Source and Target columns (with optional Weights, Z-scores, Signs, and cluster metadata/columns). The application builds the topology, resolves node types and aliases against the database on demand, calculates a physics layout, configures the Z-Score slider if <code>Z_Score</code> values are present, and restores clusters with automatic <strong>ORA</strong> re-analysis when present.</li>
+                    <li><strong>Imported Start Menu &amp; Clear Imports:</strong> Clicking <strong>Clear Canvas</strong> while viewing an imported network opens a dedicated Imported Network start menu (<code>Imported network ready &middot; X connected genes &middot; Y edges</code>) offering <strong>Show Global Network</strong> (reloads the full imported network and saved clusters), <strong>Filter Subnetwork</strong> (filters within the imported network), and <strong>Clear Imports</strong> (<em>Return to reference database</em>). Clicking <strong>Clear Imports</strong> or the <code>&times;</code> button next to an imported filename clears the imported data, resets clusters and regulation overlays, restores database Z-Score bounds, and returns immediately to the Reference Database start menu without forcing a global network reload.</li>
                 </ul>
             </details>
 
@@ -86,7 +192,7 @@
                 <p>Rice2Net aggregates annotations and sequence identifiers from databases to provide context for each node. The following annotation sources are integrated into the database:</p>
                 <ul>
                     <li><strong>Gene Identifiers:</strong> Primary cross-referencing utilizes <strong>RAP-DB</strong> (Rice Annotation Project) and <strong>MSU</strong> (Michigan State University) locus IDs, alongside gene symbols and GenBank identifiers.</li>
-                    <li><strong>Gene Ontology (GO):</strong> Functional classification terms (Biological Process, Molecular Function, Cellular Component) mapped to EBI QuickGO URLs.</li>
+                    <li><strong>Gene Ontology (GO):</strong> Functional classification terms (Biological Process, Molecular Function, Cellular Component) mapped to EBI QuickGO URLs, with GO DAG parent-child edges (<code>IS_A</code> and <code>PART_OF</code>) stored directly in Neo4j for true-path ORA propagation.</li>
                     <li><strong>MapMan:</strong> Ontology bin codes detailing metabolic pathways and cellular processes.</li>
                     <li><strong>KEGG:</strong> (Kyoto Encyclopedia of Genes and Genomes) Mapped pathway codes and network descriptions.</li>
                     <li><strong>UniProt:</strong> Cross-referenced protein database entries containing reviewed status, protein names, and alias mapping.</li>
@@ -98,44 +204,55 @@
                 <summary>Coexpression</summary>
                 <p>The dataset comprises 1402 samples from photosynthetic tissues. Treatments include abiotic stress, physiological conditions, chemical applications, biotic stress, and genetic modifications. Genetic modifications involve mutations influencing chloroplast development.</p>
                 <p style="text-align: center;">
-                  <img src="figures/dataset_comp.png" alt="Overview of the transcriptomic dataset composition across 1402 curated samples." style="width: 70%;">
+                  <img src="figures/dataset_comp.png" alt="Overview of the transcriptomic dataset composition across 1402 curated samples." class="hp-figure-img" style="width: 70%;">
                 </p>
                 <p>The reference transcriptome and proteome for Oryza sativa subsp. japonica (genome assembly IRGSP-1.0) were used. Data was sourced from the following NCBI SRA BioProjects: PRJNA1219119, PRJNA609211, PRJNA1255502, PRJNA575016, PRJNA1073311, PRJNA753062, PRJNA890021, PRJNA917024, PRJNA1020267, PRJNA1293730, PRJNA933387, PRJNA350792, PRJNA1174730, PRJNA1198503, PRJNA1068025, PRJNA358135, PRJNA716196, PRJNA532802, PRJNA603205, PRJNA1120955, PRJNA1229755, PRJNA1148223, PRJNA1067293, PRJNA1234113, PRJNA1234517, PRJNA730675, PRJEB64872, PRJNA1036792, PRJNA1121593, PRJNA751936, PRJNA1011474, PRJNA802358, PRJNA894465, PRJNA1019094, PRJNA741871, PRJNA430015, PRJNA601442, PRJNA450806, PRJNA811347, PRJNA1141930, PRJNA1260801, PRJNA1067651, PRJNA790476, PRJNA767196, PRJNA386172, PRJNA609653, PRJNA631179, PRJNA1010774, PRJNA408068, and PRJNA560146.</p>
                 <p>RNA-seq data processing was executed using a standard pipeline. Read trimming and quality filtering were performed applying a sliding window size of 4 and a mean quality threshold of 20. Transcript quantification was carried out with 100 bootstrap samples, and quality control metrics were aggregated. BioProjects exhibiting a mean sample alignment rate below 60% were excluded. Transcript abundances were aggregated into gene counts, and data was normalized to generate Variance Stabilizing Transformation (VST) matrices. Prior to network inference, genes were filtered to retain those maintaining a minimum count of 10 in at least 10% of the dataset, with a cross-dataset variance of ≥ 0.5.</p>
-                <p>The expression matrix was subjected to GRN reconstruction using the Seidr toolkit. An ensemble of six inference algorithms was applied: Pearson correlation, Spearman rank correlation, Partial correlation (PCOR), Random Forests (GENIE3), Context Likelihood of Relatedness (CLR), and Algorithm for the Reconstruction of Accurate Cellular Networks (ARACNE). Seidr's Inverse Rank Product (IRP) method was used to aggregate the networks generated by each algorithm into a consensus network. This consensus network was pruned using Seidr's backbone function with a Z-score threshold of 1.28 to extract the network topology.</p>
+                <p>The expression matrix was subjected to GRN reconstruction using the Seidr toolkit. An ensemble of six inference algorithms was applied: Pearson correlation, Spearman rank correlation, Partial correlation (PCOR), Random Forests (GENIE3), Context Likelihood of Relatedness (CLR), and Algorithm for the Reconstruction of Accurate Cellular Networks (ARACNE). Seidr's Inverse Rank Product (IRP) method was used to aggregate the networks generated by each algorithm into a consensus network. This consensus network was pruned using Seidr's backbone function with a Z-score threshold of 1.0 to extract the network topology.</p>
             </details>
 
             <details>
                 <summary>Network Performance</summary>
                 <p>The global network was evaluated against functional annotations across both Gene Ontology (GO) and MapMan hierarchies:</p>
+                <div style="overflow-x: auto;">
                 <table class="info-table">
                     <thead>
                         <tr>
                             <th>Annotation Source</th>
-                            <th class="num">Terms Evaluated</th>
+                            <th class="num">Evaluated Terms / Bins</th>
                             <th class="num">Macro AUROC</th>
-                            <th class="num">Macro AUPR</th>
+                            <th class="num">Median AUROC (SD)</th>
+                            <th class="num">AUROC IQR</th>
+                            <th class="num">AUROC Range (Min&ndash;Max)</th>
+                            <th class="num">Micro AUROC</th>
                         </tr>
                     </thead>
                     <tbody>
                         <tr>
                             <td><strong>Gene Ontology (GO)</strong></td>
                             <td class="num">1,788</td>
-                            <td class="num">0.6649</td>
-                            <td class="num">0.0171</td>
+                            <td class="num">0.6949</td>
+                            <td class="num">0.6880 (0.1137)</td>
+                            <td class="num">0.6214&ndash;0.7640</td>
+                            <td class="num">0.4401&ndash;0.9971</td>
+                            <td class="num">0.8314</td>
                         </tr>
                         <tr>
                             <td><strong>MapMan</strong></td>
                             <td class="num">780</td>
-                            <td class="num">0.7094</td>
-                            <td class="num">0.0043</td>
+                            <td class="num">0.7440</td>
+                            <td class="num">0.7488 (0.1197)</td>
+                            <td class="num">0.6632&ndash;0.8219</td>
+                            <td class="num">0.4644&ndash;0.9991</td>
+                            <td class="num">0.7905</td>
                         </tr>
                     </tbody>
                 </table>
+                </div>
                 <p>Network saturation analysis evaluated the macro-averaged AUROC across dataset subsets of varying BioProject counts. The macro-averaged AUROC reached a performance plateau at 20 BioProjects for GO and MapMan annotations.</p>
-                <p style="text-align: center;">
-                  <img src="figures/violin_half.png" alt="Distributional variance of macro-averaged AUROC" style="width: 49%;">
-                  <img src="figures/sat_auroc.png" alt="Network performance saturation analysis." style="width: 49%;">
+                <p class="hp-figure-pair">
+                  <img src="figures/violin_half.png" alt="Distributional variance of macro-averaged AUROC" class="hp-figure-img" style="width: 48%;">
+                  <img src="figures/sat_auroc.png" alt="Network performance saturation analysis." class="hp-figure-img" style="width: 48%;">
                 </p>
             </details>
 
@@ -146,20 +263,48 @@
 
             <details>
                 <summary>Functional Clusters</summary>
-                <div class="info-note">
-                    <strong>Note:</strong> The <strong>Functionally Enriched Clusters</strong> features have been removed in the current version of Rice2Net and its database, though the underlying frontend architecture is preserved with the intention of reimplementing them in a future release.
-                </div>
-                <p>Community detection within networks was originally performed using Python <strong>Infomap</strong>, with modules functionally annotated using <strong>g:GOSt</strong> (<strong>g:Profiler</strong>).</p>
+                <p>Community detection and Over-Representation Analysis (ORA) are integrated directly into Rice2Net's Node.js backend using established open-source libraries and standard statistical methods:</p>
+                <ul>
+                    <li><strong>Community Detection (Infomap):</strong> Powered by the official MapEquation C++ <strong>Infomap</strong> core compiled to WebAssembly via <a href="https://github.com/mapequation/infomap" target="_blank" rel="noopener noreferrer"><code>@mapequation/infomap</code></a>, executing deterministic two-level undirected flow partitioning (<code>--two-level --flow-model undirected --seed 42</code>) with configurable <strong>Markov Time</strong>.</li>
+                    <li><strong>Over-Representation Analysis (ORA):</strong> Implements the standard one-sided upper-tail <strong>Hypergeometric test</strong> (equivalent to Fisher's exact test, following the statistical methodology of <strong>g:Profiler</strong>, <strong>clusterProfiler</strong>, and <strong>GOATOOLS</strong>). Exact tail probabilities are computed via <a href="https://github.com/stdlib-js/stats-base-dists-hypergeometric-pmf" target="_blank" rel="noopener noreferrer"><code>@stdlib/stats-base-dists-hypergeometric-pmf</code></a> with per-namespace <strong>Benjamini–Hochberg (BH) FDR</strong> adjustment via <a href="https://github.com/stdlib-js/stats-padjust" target="_blank" rel="noopener noreferrer"><code>@stdlib/stats-padjust</code></a> (matching R's <code>p.adjust(..., method="BH")</code>) across <strong>GO:BP</strong>, <strong>GO:MF</strong>, <strong>GO:CC</strong>, <strong>MapMan</strong> (excluding bin <code>35: not assigned</code>), and <strong>KEGG</strong>.</li>
+                    <li><strong>Ontology Propagation:</strong> Gene Ontology terms are propagated upward using the true-path rule over <code>IS_A</code> and <code>PART_OF</code> DAG edges sourced from the official Gene Ontology <a href="https://current.geneontology.org/ontology/go-basic.obo" target="_blank" rel="noopener noreferrer"><code>go-basic.obo</code></a> ontology and stored directly in Neo4j; MapMan annotations traverse <code>SUBCATEGORY_OF</code> hierarchy edges.</li>
+                </ul>
+                <p>For instant startup on the global coexpression network, 14 curated functional clusters (<code>Markov Time = 1</code>, global-network annotated background at <code>z &ge; 1.0</code>, <code>FDR &le; 0.05</code>, spanning 19,547 genes and 2,270 precomputed <code>ENRICHED_IN</code> ORA links) are stored in Neo4j:</p>
+                <table class="info-table">
+                    <thead>
+                        <tr>
+                            <th>Cluster</th>
+                            <th class="num">Assigned Genes</th>
+                            <th class="num">Significant ORA Terms</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr><td><strong>C1 - Cell Wall &amp; Cell Division</strong></td><td class="num">3,228</td><td class="num">367</td></tr>
+                        <tr><td><strong>C2 - Immunity &amp; Defense</strong></td><td class="num">4,622</td><td class="num">206</td></tr>
+                        <tr><td><strong>C3 - Developmental Transcription</strong></td><td class="num">1,486</td><td class="num">40</td></tr>
+                        <tr><td><strong>C4 - Solute Transport</strong></td><td class="num">1,808</td><td class="num">86</td></tr>
+                        <tr><td><strong>C5 - Ribosome &amp; Translation</strong></td><td class="num">1,289</td><td class="num">397</td></tr>
+                        <tr><td><strong>C6 - Photosynthesis &amp; Plastid</strong></td><td class="num">1,453</td><td class="num">319</td></tr>
+                        <tr><td><strong>C7 - Chromatin &amp; Nuclear RNA</strong></td><td class="num">1,136</td><td class="num">231</td></tr>
+                        <tr><td><strong>C8 - Hormone &amp; Stress Signaling</strong></td><td class="num">1,332</td><td class="num">83</td></tr>
+                        <tr><td><strong>C9 - Starvation &amp; Catabolism</strong></td><td class="num">804</td><td class="num">30</td></tr>
+                        <tr><td><strong>C10 - Circadian &amp; Plastid Splicing</strong></td><td class="num">752</td><td class="num">10</td></tr>
+                        <tr><td><strong>C11 - Protein Folding &amp; Chaperones</strong></td><td class="num">515</td><td class="num">87</td></tr>
+                        <tr><td><strong>C12 - Mitochondrial Respiration</strong></td><td class="num">510</td><td class="num">198</td></tr>
+                        <tr><td><strong>C13 - Golgi &amp; Central Metabolism</strong></td><td class="num">351</td><td class="num">182</td></tr>
+                        <tr><td><strong>C14 - Flower Development</strong></td><td class="num">261</td><td class="num">34</td></tr>
+                    </tbody>
+                </table>
             </details>
 
             <details>
                 <summary>Database Statistics</summary>
-                <p>The data is stored in a Neo4j graph database centered on <code>Gene</code> nodes connected to annotation metadata nodes and self-referential coexpression and regulatory edges.</p>
-                <p style="text-align: center;">
-                  <img src="figures/db_structure.png" alt="Node and edge structure of the Neo4j Database." style="width: 85%;">
+                <p>The data is stored in a Neo4j graph database centered on <code>Gene</code> nodes connected to annotation metadata, ontology hierarchies (<code>MapMan</code> <code>SUBCATEGORY_OF</code>; <code>GOTerm</code> <code>IS_A</code> and <code>PART_OF</code>, summarized as <code>SUBCATEGORY</code> in the schematic below), precomputed global <code>Cluster</code> nodes (<code>BELONGS_TO_CLUSTER</code> and <code>ENRICHED_IN</code>, shown as dashed <code>IS_ENRICHED</code> links), and self-referential coexpression and regulatory edges.</p>
+                <p style="text-align: center; margin: 16px 0;">
+                  <img src="figures/db_structure.svg" alt="Node and edge structure of the Neo4j Database." class="hp-figure-img hp-figure-svg" style="width: 55%; display: block; margin: 0 auto;">
                 </p>
 
-                <p><strong>Node Statistics</strong> <em>(162,736 total nodes; 21,167 <code>Gene</code> nodes connected in the global coexpression network)</em></p>
+                <p><strong>Node Statistics</strong> <em>(164,776 total nodes; 21,169 <code>Gene</code> nodes connected in the global coexpression network)</em></p>
                 <table class="info-table">
                     <thead>
                         <tr>
@@ -171,14 +316,15 @@
                         <tr><td><code>Uniprot</code></td><td class="num">102,601</td></tr>
                         <tr><td><code>Gene</code></td><td class="num">46,036</td></tr>
                         <tr><td><code>MapMan</code></td><td class="num">8,751</td></tr>
-                        <tr><td><code>GOTerm</code></td><td class="num">4,588</td></tr>
+                        <tr><td><code>GOTerm</code></td><td class="num">6,614</td></tr>
                         <tr><td><code>Motif</code></td><td class="num">501</td></tr>
                         <tr><td><code>Pathway</code></td><td class="num">160</td></tr>
                         <tr><td><code>TFFamily</code></td><td class="num">99</td></tr>
+                        <tr><td><code>Cluster</code></td><td class="num">14</td></tr>
                     </tbody>
                 </table>
 
-                <p><strong>Topology and Edge Statistics</strong> <em>(23,211,967 total relationships)</em></p>
+                <p><strong>Topology and Edge Statistics</strong> <em>(23,976,141 total relationships)</em></p>
                 <table class="info-table">
                     <thead>
                         <tr>
@@ -191,26 +337,27 @@
                     <tbody>
                         <tr><td><code>Motif</code></td><td><code>BINDS</code></td><td><code>Gene</code></td><td class="num">11,583,032</td></tr>
                         <tr><td><code>Gene</code></td><td><code>REGULATES</code></td><td><code>Gene</code></td><td class="num">10,658,049</td></tr>
-                        <tr><td><code>Gene</code></td><td><code>INTERACTS_WITH</code></td><td><code>Gene</code></td><td class="num">824,461 <em>(788,173 <code>+</code>, 36,288 <code>-</code>)</em></td></tr>
+                        <tr><td><code>Gene</code></td><td><code>INTERACTS_WITH</code></td><td><code>Gene</code></td><td class="num">1,556,409 <em>(1,447,263 <code>+</code>, 109,146 <code>-</code>)</em></td></tr>
                         <tr><td><code>Gene</code></td><td><code>HAS_GO_TERM</code></td><td><code>GOTerm</code></td><td class="num">57,794</td></tr>
                         <tr><td><code>Gene</code></td><td><code>HAS_UNIPROT</code></td><td><code>Uniprot</code></td><td class="num">49,005</td></tr>
+                        <tr><td><code>Gene</code></td><td><code>BELONGS_TO_CLUSTER</code></td><td><code>Cluster</code></td><td class="num">19,547</td></tr>
                         <tr><td><code>Gene</code></td><td><code>HAS_MAPMAN</code></td><td><code>MapMan</code></td><td class="num">16,237</td></tr>
                         <tr><td><code>Gene</code></td><td><code>IN_PATHWAY</code></td><td><code>Pathway</code></td><td class="num">11,261</td></tr>
+                        <tr><td><code>GOTerm</code></td><td><code>IS_A</code></td><td><code>GOTerm</code></td><td class="num">9,586</td></tr>
                         <tr><td><code>MapMan</code></td><td><code>SUBCATEGORY_OF</code></td><td><code>MapMan</code></td><td class="num">8,719</td></tr>
                         <tr><td><code>Gene</code></td><td><code>BELONGS_TO_FAMILY</code></td><td><code>TFFamily</code></td><td class="num">2,425</td></tr>
+                        <tr><td><code>Cluster</code></td><td><code>ENRICHED_IN</code></td><td><code>GOTerm</code> / <code>MapMan</code> / <code>Pathway</code></td><td class="num">2,270 <em>(1,399 <code>GOTerm</code>, 780 <code>MapMan</code>, 91 <code>Pathway</code>)</em></td></tr>
                         <tr><td><code>Gene</code></td><td><code>HAS_MOTIF</code></td><td><code>Motif</code></td><td class="num">984</td></tr>
+                        <tr><td><code>GOTerm</code></td><td><code>PART_OF</code></td><td><code>GOTerm</code></td><td class="num">823</td></tr>
                     </tbody>
                 </table>
-
-                <div class="info-note">
-                    <strong>Note:</strong> <code>Cluster</code> nodes and <code>BELONGS_TO_CLUSTER</code> relationships (Functionally Enriched Clusters) were removed in the current version, with the intention of reimplementing this feature in a future release.
-                </div>
             </details>
 
             <h2>Team</h2>
             <ul>
                 <li><strong>Manuel Almeida</strong> (Lead Developer): manuel.p.almeida13@gmail.com</li>
-                <li><strong>Henrique Niza, Msc</strong> (Backend & Security Developer): henrique.niza@itqb.unl.pt</li>
+                <li><strong>Henrique Niza</strong> (Backend &amp; Security Developer): henrique.niza@itqb.unl.pt</li>
+                <li><strong>Tomás Gil</strong> (Rice2Net Logo Design): tmslongle@gmail.com</li>
                 <li><strong>Pedro Barros, Ph.D.</strong> (Thesis Supervisor): pbarros@itqb.unl.pt</li>
                 <li><strong>Tiago Lourenço, Ph.D.</strong> (Thesis Co-Supervisor): tsantos@itqb.unl.pt</li>
                 <li><strong>M. Margarida Oliveira, Ph.D.</strong> (Lab Director): mmolive@itqb.unl.pt</li>
@@ -231,10 +378,12 @@
         </div>
 
         <footer>
-            <img src="figures/fct_logo.png" alt="FCT Logo">
-            <img src="figures/gplants_logo.png" alt="GPlantS Logo">
-            <img src="figures/itqb_logo.png" alt="ITQB Logo">
-            <img src="figures/fct_nova_logo.png" alt="FCT NOVA Logo">
+            <div class="footer-logos">
+                <img src="figures/fct_logo.png" alt="FCT Logo">
+                <img src="figures/gplants_logo.png" alt="GPlantS Logo">
+                <img src="figures/itqb_logo.png" alt="ITQB Logo">
+                <img src="figures/fct_nova_logo.png" alt="FCT NOVA Logo">
+            </div>
         </footer>
 
     </div>
