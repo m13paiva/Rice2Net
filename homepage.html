@@ -43,6 +43,12 @@
 
             document.addEventListener("DOMContentLoaded", function () {
                 applyStandalone(detectTheme());
+                const goBtn = document.querySelector(".main-title-btn");
+                if (goBtn) {
+                    goBtn.addEventListener("click", function () {
+                        try { sessionStorage.setItem("skipHomepage", "true"); } catch (_) {}
+                    });
+                }
                 const btn = document.getElementById("homepage-theme-toggle");
                 if (btn) {
                     btn.addEventListener("click", function () {
