@@ -233,7 +233,8 @@ window.autoFit = function () {
  */
 window.setMode = function (mode) {
   CURRENT_MODE = mode;
-  document.body.className = mode === "pan" ? "mode-pan" : "mode-select";
+  document.body.classList.toggle("mode-pan", mode === "pan");
+  document.body.classList.toggle("mode-select", mode !== "pan");
   const panBtn = document.getElementById("tool-pan");
   const selBtn = document.getElementById("tool-select");
 

@@ -34,6 +34,10 @@ let HOVERED_EDGE = null;
 
 /** Primary Raw Network Topology Storage */
 let RAW_DATA = { nodes: [], links: [], adjacency: new Map() };
+window.HAS_LOADED_NETWORK = false;
+window.IS_GLOBAL_LOADED = false;
+window.NETWORK_META = null;
+window.__NODE_NEIGHBOR_COUNT_CACHE__ = new Map();
 
 /** Functional Cluster Annotations State (populated on global init, Community Discovery, or import) */
 window.CLUSTERS_ENABLED = true;
@@ -427,7 +431,7 @@ function resize() {
   height = window.innerHeight;
   canvas.width = width;
   canvas.height = height;
-  if (nodes.length > 0 && typeof window.draw === "function")
+  if (typeof window.draw === "function")
     requestAnimationFrame(window.draw);
 }
 window.addEventListener("resize", resize);

@@ -1198,11 +1198,14 @@ async function showNodeDetails(node) {
 }
 window.showNodeDetails = showNodeDetails;
 
+let contextMenuReqSeq = 0;
+
 /**
  * Context menu handler for right-clicking nodes in select mode.
  */
-canvas.addEventListener('contextmenu', (e) => {
+canvas.addEventListener('contextmenu', async (e) => {
     e.preventDefault();
+    const reqSeq = ++contextMenuReqSeq;
     const menu = document.getElementById('context-menu');
     if (!menu) return;
 
@@ -1214,6 +1217,8 @@ canvas.addEventListener('contextmenu', (e) => {
     const rect = canvas.getBoundingClientRect();
     const mx = e.clientX - rect.left;
     const my = e.clientY - rect.top;
+    const pageX = e.pageX;
+    const pageY = e.pageY;
 
     const wx = (mx - transform.x) / transform.k;
     const wy = (my - transform.y) / transform.k;
@@ -1244,29 +1249,51 @@ canvas.addEventListener('contextmenu', (e) => {
             }
         });
 
-        const fullAdj =
-            window.__APP_CORE__ && typeof window.__APP_CORE__.getFullAdjacency === "function"
-                ? window.__APP_CORE__.getFullAdjacency()
-                : curAdj;
         const zEnabled = typeof ZSCORE_STATE !== "undefined" && ZSCORE_STATE.enabled;
         const zThresh = zEnabled ? ZSCORE_STATE.threshold : -Infinity;
-        const fullNeighbors = new Set();
-        const fullEntries = fullAdj ? fullAdj.get(myId) : null;
-        if (fullEntries) {
-            for (let i = 0; i < fullEntries.length; i++) {
-                const entry = fullEntries[i];
-                if (entry.n === myId) continue;
-                if (zEnabled && RAW_DATA && Array.isArray(RAW_DATA.links)) {
-                    const edgeObj = RAW_DATA.links[entry.idx];
-                    if (!edgeObj || edgeObj.z_score === null || edgeObj.z_score === undefined || edgeObj.z_score === "") continue;
-                    const zVal = Number(edgeObj.z_score);
-                    if (!Number.isFinite(zVal) || zVal < zThresh) continue;
-                }
-                fullNeighbors.add(entry.n);
-            }
-        }
+        let canExpand = false;
 
-        const canExpand = fullNeighbors.size > myNeighbors.size;
+        if (window.IS_GLOBAL_LOADED) {
+            const fullAdj =
+                window.__APP_CORE__ && typeof window.__APP_CORE__.getFullAdjacency === "function"
+                    ? window.__APP_CORE__.getFullAdjacency()
+                    : curAdj;
+            const fullNeighbors = new Set();
+            const fullEntries = fullAdj ? fullAdj.get(myId) : null;
+            if (fullEntries) {
+                for (let i = 0; i < fullEntries.length; i++) {
+                    const entry = fullEntries[i];
+                    if (entry.n === myId) continue;
+                    if (zEnabled && RAW_DATA && Array.isArray(RAW_DATA.links)) {
+                        const edgeObj = RAW_DATA.links[entry.idx];
+                        if (!edgeObj || edgeObj.z_score === null || edgeObj.z_score === undefined || edgeObj.z_score === "") continue;
+                        const zVal = Number(edgeObj.z_score);
+                        if (!Number.isFinite(zVal) || zVal < zThresh) continue;
+                    }
+                    fullNeighbors.add(entry.n);
+                }
+            }
+            canExpand = fullNeighbors.size > myNeighbors.size;
+        } else {
+            const minZParam = zEnabled && Number.isFinite(Number(zThresh)) ? Number(zThresh) : null;
+            const cacheKey = `${myId}|${minZParam !== null ? minZParam.toFixed(4) : "ALL"}`;
+            const countCache = window.__NODE_NEIGHBOR_COUNT_CACHE__;
+            let totalDbNeighbors = countCache && countCache.has(cacheKey) ? countCache.get(cacheKey) : null;
+
+            if (totalDbNeighbors === null && window.RICE2NET_API && typeof window.RICE2NET_API.getNodeNeighborCount === "function") {
+                try {
+                    const res = await window.RICE2NET_API.getNodeNeighborCount(myId, minZParam);
+                    totalDbNeighbors = Number(res && res.count) || 0;
+                    if (countCache) countCache.set(cacheKey, totalDbNeighbors);
+                } catch (err) {
+                    console.warn("Neighbor count check failed for context menu:", err);
+                    totalDbNeighbors = myNeighbors.size + 1; // Allow user to attempt expand if check fails
+                }
+            }
+
+            if (reqSeq !== contextMenuReqSeq) return;
+            canExpand = (totalDbNeighbors || 0) > myNeighbors.size;
+        }
 
         const expandBtn = document.getElementById('cm-expand');
         const contractBtn = document.getElementById('cm-contract');
@@ -1276,8 +1303,8 @@ canvas.addEventListener('contextmenu', (e) => {
         if (contractBtn) contractBtn.style.display = (!isLeaf && hasRemovableLeaves) ? "block" : "none";
         if (popBtn) popBtn.style.display = "block";
 
-        menu.style.left = e.pageX + 'px';
-        menu.style.top = e.pageY + 'px';
+        menu.style.left = pageX + 'px';
+        menu.style.top = pageY + 'px';
         menu.style.display = 'block';
         menu.dataset.nodeId = node.id;
     } else {
@@ -1286,6 +1313,7 @@ canvas.addEventListener('contextmenu', (e) => {
 });
 
 document.addEventListener('click', (e) => {
+    contextMenuReqSeq++;
     const menu = document.getElementById('context-menu');
     if (menu) menu.style.display = 'none';
 });
