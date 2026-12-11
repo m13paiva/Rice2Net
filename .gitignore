@@ -19,8 +19,11 @@ layout_out/
 .DS_Store
 Thumbs.db
 
-# Desktop SQLite databases & release data packs (Priority 3+)
+# Desktop SQLite databases, staged frontend & Tauri build artifacts
 desktop_data/
+desktop_dist/
+src-tauri/target/
+src-tauri/resources/
 *.db
 *.db-wal
 *.db-shm
