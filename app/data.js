@@ -133,6 +133,9 @@ window.rebuildInteractiveQuadtree = function () {
  * to update active graph nodes and links.
  */
 window.applyEdgeFilter = function () {
+  if (typeof window.invalidateEdgeLayerCache === "function") {
+    window.invalidateEdgeLayerCache();
+  }
   if (
     !window.HAS_LOADED_NETWORK &&
     (!RAW_DATA.workingNodes || RAW_DATA.workingNodes.length === 0) &&
@@ -886,6 +889,7 @@ window.enterEmptyCanvas = function (options = {}) {
   const preserveImport = Boolean(options.preserveImport && window.IS_IMPORTED_NETWORK);
 
   if (typeof simulation !== "undefined" && simulation) simulation.stop();
+  if (typeof window.invalidateEdgeLayerCache === "function") window.invalidateEdgeLayerCache();
   if (typeof window.closeDetails === "function") window.closeDetails();
 
   const tooltipEl = document.getElementById("tooltip");

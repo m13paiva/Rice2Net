@@ -638,7 +638,11 @@ window.runLocalPhysics = function (affectedIds) {
   simulation.force("link").links(links);
 
   simulation.on("tick", () => {
-    requestAnimationFrame(window.draw);
+    if (typeof window.invalidateEdgeLayerCache === "function") {
+      window.invalidateEdgeLayerCache();
+    }
+    if (typeof window.scheduleDraw === "function") window.scheduleDraw();
+    else requestAnimationFrame(window.draw);
   });
 
   simulation.on("end", () => {

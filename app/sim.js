@@ -74,6 +74,9 @@ function updatePhysicsParams() {
  * @param {boolean} resetParams - Whether to reset physics controls based on network size.
  */
 function startCalculation(resetParams = true) {
+  if (typeof window.invalidateEdgeLayerCache === "function") {
+    window.invalidateEdgeLayerCache();
+  }
   rng = mulberry32(_seed);
 
   const w = typeof width !== "undefined" ? width : window.innerWidth || 1000;
@@ -208,18 +211,93 @@ window.drawArrow = function (ctx, sx, sy, tx, ty, tr, isDashed, alpha) {
 };
 
 /**
+ * Progressive GPU-safe offscreen edge layer cache.
+ * Prevents single-frame GPU command-buffer timeouts (e.g. amdgpu CS hard resets on
+ * 1.5M+ edge graphs) by slicing heavy edge passes across small animation-frame budgets
+ * while caching the finished edge bitmap for instant 60-FPS hover & UI updates.
+ */
+window.__EDGE_LAYER_VERSION__ = 0;
+
+let _edgeLayerCanvas = null;
+let _edgeLayerCtx = null;
+let _edgeLayerKey = "";
+let _edgeLayerRegEdges = null;
+let _edgeJobId = 0;
+let _edgeJobRafId = null;
+let _visCoordsBuf = new Float32Array(0);
+
+function cancelProgressiveEdgeRender() {
+  _edgeJobId++;
+  if (_edgeJobRafId !== null) {
+    cancelAnimationFrame(_edgeJobRafId);
+    _edgeJobRafId = null;
+  }
+}
+window.cancelProgressiveEdgeRender = cancelProgressiveEdgeRender;
+
+window.invalidateEdgeLayerCache = function () {
+  window.__EDGE_LAYER_VERSION__ = (window.__EDGE_LAYER_VERSION__ || 0) + 1;
+  _edgeLayerKey = "";
+  _edgeLayerRegEdges = null;
+  cancelProgressiveEdgeRender();
+};
+
+function ensureEdgeLayerCanvas(w, h) {
+  if (!_edgeLayerCanvas) {
+    _edgeLayerCanvas = document.createElement("canvas");
+  }
+  if (_edgeLayerCanvas.width !== w || _edgeLayerCanvas.height !== h) {
+    _edgeLayerCanvas.width = w;
+    _edgeLayerCanvas.height = h;
+    _edgeLayerCtx = null;
+  }
+  if (!_edgeLayerCtx) {
+    _edgeLayerCtx =
+      _edgeLayerCanvas.getContext("2d", { alpha: false }) ||
+      _edgeLayerCanvas.getContext("2d");
+  }
+  return _edgeLayerCtx;
+}
+
+function ensureVisCoordsCapacity(requiredFloats) {
+  if (_visCoordsBuf.length >= requiredFloats) return _visCoordsBuf;
+  let nextCap = Math.max(65536, _visCoordsBuf.length || 65536);
+  while (nextCap < requiredFloats) nextCap *= 2;
+  _visCoordsBuf = new Float32Array(nextCap);
+  return _visCoordsBuf;
+}
+
+function strokeCoordSlice(targetCtx, coords, coordLen, passIdx, numPasses, startIndex, maxEdges, strokeChunkSize) {
+  const strideInts = numPasses * 4;
+  let j = startIndex >= 0 ? startIndex : passIdx * 4;
+  let drawn = 0;
+  let batch = 0;
+  targetCtx.beginPath();
+  while (j < coordLen && drawn < maxEdges) {
+    targetCtx.moveTo(coords[j], coords[j + 1]);
+    targetCtx.lineTo(coords[j + 2], coords[j + 3]);
+    j += strideInts;
+    drawn++;
+    batch++;
+    if (batch >= strokeChunkSize) {
+      targetCtx.stroke();
+      targetCtx.beginPath();
+      batch = 0;
+    }
+  }
+  if (batch > 0) {
+    targetCtx.stroke();
+  }
+  return { nextIndex: j, drawn, passDone: j >= coordLen };
+}
+
+/**
  * Master HTML5 Canvas drawing loop for nodes, links, and hover highlights.
  */
 window.draw = function () {
   const w = typeof width !== "undefined" ? width : window.innerWidth || 1000;
   const h = typeof height !== "undefined" ? height : window.innerHeight || 1000;
-
-  ctx.save();
-  ctx.fillStyle = THEME === "dark" ? "#1a1a1a" : "#ffffff";
-  ctx.fillRect(0, 0, w, h);
-
-  ctx.translate(transform.x, transform.y);
-  ctx.scale(transform.k, transform.k);
+  const bgColor = THEME === "dark" ? "#1a1a1a" : "#ffffff";
 
   // Visible world-space bounds for viewport culling
   const invK = 1 / transform.k;
@@ -236,27 +314,32 @@ window.draw = function () {
   const transparentColor = CONFIG.visuals.colors.Transparent;
   const showRogue = !!VISIBILITY_STATE.Rogue;
 
-  if (!simplify) {
-    const edgeW = parseFloat(document.getElementById("viz-edge-width").value);
-    const edgeA = parseFloat(document.getElementById("viz-edge-alpha").value);
-    const finalAlpha =
-      THEME === "light"
-        ? isHeavy
-          ? Math.min(0.45, edgeA * 0.7)
-          : Math.min(0.9, edgeA * 1.4)
-        : edgeA;
-    const isRegActive = window.isRegulationActive
-      ? window.isRegulationActive()
-      : (VISIBILITY_STATE.EdgeBoth ?? 0) > 0;
-    const hasCustomVisibility = typeof window.isEdgeVisible === "function";
-    const hoveredEdge = typeof HOVERED_EDGE !== "undefined" ? HOVERED_EDGE : null;
+  ctx.save();
 
-    const screenW = Math.max(edgeW, edgeW * transform.k);
-    const drawScreenW = Math.max(1.0, screenW);
-    const normalAlpha = isRegActive ? finalAlpha * 0.4 : finalAlpha;
-    const regEdges = isRegActive && !interactiveEdgePreview ? [] : null;
+  if (simplify || interactiveEdgePreview) {
+    cancelProgressiveEdgeRender();
+    ctx.fillStyle = bgColor;
+    ctx.fillRect(0, 0, w, h);
+    ctx.translate(transform.x, transform.y);
+    ctx.scale(transform.k, transform.k);
 
     if (interactiveEdgePreview) {
+      const edgeW = parseFloat(document.getElementById("viz-edge-width").value);
+      const edgeA = parseFloat(document.getElementById("viz-edge-alpha").value);
+      const finalAlpha =
+        THEME === "light"
+          ? isHeavy
+            ? Math.min(0.45, edgeA * 0.7)
+            : Math.min(0.9, edgeA * 1.4)
+          : edgeA;
+      const isRegActive = window.isRegulationActive
+        ? window.isRegulationActive()
+        : (VISIBILITY_STATE.EdgeBoth ?? 0) > 0;
+      const hasCustomVisibility = typeof window.isEdgeVisible === "function";
+      const screenW = Math.max(edgeW, edgeW * transform.k);
+      const drawScreenW = Math.max(1.0, screenW);
+      const normalAlpha = isRegActive ? finalAlpha * 0.4 : finalAlpha;
+
       // Fast 60-FPS pan/zoom preview: draw at most ~1,800 strided visible edges in a single stroke
       const stride = Math.max(1, Math.ceil(links.length / 1800));
       const previewAlpha = Math.max(
@@ -287,26 +370,43 @@ window.draw = function () {
         ctx.lineTo(tx, ty);
       }
       ctx.stroke();
+    }
+  } else {
+    const edgeW = parseFloat(document.getElementById("viz-edge-width").value);
+    const edgeA = parseFloat(document.getElementById("viz-edge-alpha").value);
+    const finalAlpha =
+      THEME === "light"
+        ? isHeavy
+          ? Math.min(0.45, edgeA * 0.7)
+          : Math.min(0.9, edgeA * 1.4)
+        : edgeA;
+    const isRegActive = window.isRegulationActive
+      ? window.isRegulationActive()
+      : (VISIBILITY_STATE.EdgeBoth ?? 0) > 0;
+    const hasCustomVisibility = typeof window.isEdgeVisible === "function";
+    const hoveredEdge = typeof HOVERED_EDGE !== "undefined" ? HOVERED_EDGE : null;
+
+    const screenW = Math.max(edgeW, edgeW * transform.k);
+    const drawScreenW = Math.max(1.0, screenW);
+    const normalAlpha = isRegActive ? finalAlpha * 0.4 : finalAlpha;
+    const edgeCacheKey = `${w}|${h}|${transform.x.toFixed(2)}|${transform.y.toFixed(2)}|${transform.k.toFixed(5)}|${THEME}|${edgeW}|${edgeA}|${isRegActive ? 1 : 0}|${showRogue ? 1 : 0}|${VISIBILITY_STATE.EdgeCoexp ?? 2}|${VISIBILITY_STATE.EdgeReg ?? 0}|${links.length}|${window.__EDGE_LAYER_VERSION__ || 0}`;
+
+    let regEdges = null;
+
+    if (edgeCacheKey === _edgeLayerKey && _edgeLayerCanvas) {
+      // Cache hit (progressive refinement frame or hover redraw): blit cached edge layer in <1ms
+      ctx.drawImage(_edgeLayerCanvas, 0, 0);
+      regEdges = _edgeLayerRegEdges;
     } else {
-      // Full-quality strided multi-pass edge rendering:
-      // Distributes adjacent hub edges evenly across independent compositing passes with
-      // hairline coverage-attenuated alpha so single edges stay subtle and dense bundles glow.
-      const coverage = Math.min(1.0, Math.max(0.05, screenW));
-      const attenuated =
-        coverage < 1.0
-          ? normalAlpha * Math.max(isHeavy ? 0.18 : 0.12, Math.pow(coverage, 1.3))
-          : normalAlpha;
-      const passAlpha = Math.max(isHeavy ? 0.024 : 0.04, Math.min(0.95, attenuated));
+      cancelProgressiveEdgeRender();
+      regEdges = isRegActive ? [] : null;
 
-      ctx.lineWidth = drawScreenW * invK;
-      ctx.strokeStyle = `rgba(${CONFIG.visuals.colors.EdgeRGB}, ${passAlpha})`;
+      // Single tight linear pass into reusable Float32Array (zero GC pressure on 1.5M+ edges)
+      const coords = ensureVisCoordsCapacity(links.length * 4);
+      let coordLen = 0;
 
-      // Collect visible normal edge endpoints once so multi-pass stroking is tight & allocation-light
-      const visCoords = [];
       for (let i = 0; i < links.length; i++) {
         const l = links[i];
-        if (l === hoveredEdge) continue;
-
         const s = l.source;
         const t = l.target;
         if (
@@ -323,7 +423,6 @@ window.draw = function () {
         if (s.color === transparentColor || t.color === transparentColor) continue;
         if ((s.isRogue || t.isRogue) && !showRogue) continue;
 
-        // Viewport culling: skip edges whose bounding box is completely off-screen
         const sx = s.x;
         const sy = s.y;
         const tx = t.x;
@@ -349,12 +448,30 @@ window.draw = function () {
         if (hasReg) {
           regEdges.push(l);
         } else {
-          visCoords.push(sx, sy, tx, ty);
+          coords[coordLen++] = sx;
+          coords[coordLen++] = sy;
+          coords[coordLen++] = tx;
+          coords[coordLen++] = ty;
         }
       }
 
-      const visEdgeCount = visCoords.length >>> 2;
+      const visEdgeCount = coordLen >>> 2;
+      const eCtx = ensureEdgeLayerCanvas(w, h);
+      eCtx.save();
+      eCtx.setTransform(1, 0, 0, 1, 0, 0);
+      eCtx.fillStyle = bgColor;
+      eCtx.fillRect(0, 0, w, h);
+
+      _edgeLayerKey = edgeCacheKey;
+      _edgeLayerRegEdges = regEdges;
+
       if (visEdgeCount > 0) {
+        const coverage = Math.min(1.0, Math.max(0.05, screenW));
+        const attenuated =
+          coverage < 1.0
+            ? normalAlpha * Math.max(isHeavy ? 0.22 : 0.12, Math.pow(coverage, 1.3))
+            : normalAlpha;
+        const passAlpha = Math.max(isHeavy ? 0.032 : 0.04, Math.min(0.95, attenuated));
         const numPasses =
           visEdgeCount <= 16
             ? visEdgeCount
@@ -363,31 +480,118 @@ window.draw = function () {
             : visEdgeCount <= 150000
             ? 32
             : 48;
-        const EDGE_BATCH_SIZE = 15000;
-        const strideInts = numPasses * 4;
+        const strokeChunkSize = 3500;
+        const strokeStyleStr = `rgba(${CONFIG.visuals.colors.EdgeRGB}, ${passAlpha})`;
 
-        for (let p = 0; p < numPasses; p++) {
-          ctx.beginPath();
-          let batchCount = 0;
-          for (let j = p * 4; j < visCoords.length; j += strideInts) {
-            ctx.moveTo(visCoords[j], visCoords[j + 1]);
-            ctx.lineTo(visCoords[j + 2], visCoords[j + 3]);
-            batchCount++;
-            if (batchCount >= EDGE_BATCH_SIZE) {
-              ctx.stroke();
-              ctx.beginPath();
-              batchCount = 0;
-            }
+        eCtx.translate(transform.x, transform.y);
+        eCtx.scale(transform.k, transform.k);
+        eCtx.lineWidth = drawScreenW * invK;
+        eCtx.strokeStyle = strokeStyleStr;
+
+        if (visEdgeCount <= 45000) {
+          // Small/medium graphs (<= 45k visible edges): finish synchronously in small GPU-safe chunks
+          for (let p = 0; p < numPasses; p++) {
+            strokeCoordSlice(eCtx, coords, coordLen, p, numPasses, -1, visEdgeCount, strokeChunkSize);
           }
-          if (batchCount > 0) {
-            ctx.stroke();
+          eCtx.restore();
+        } else {
+          // Heavy graphs (> 45k visible edges, e.g. 1.55M global network):
+          // Render initial uniform preview slice immediately (~5ms) and progressively refine
+          // across short <=12ms rAF slices so integrated GPUs (e.g. amdgpu) never hang/reset.
+          const MAX_EDGES_PER_FRAME = 14000;
+          let curPass = 0;
+          let curIdx = 0;
+
+          const first = strokeCoordSlice(
+            eCtx,
+            coords,
+            coordLen,
+            curPass,
+            numPasses,
+            curIdx,
+            MAX_EDGES_PER_FRAME,
+            strokeChunkSize
+          );
+          if (first.passDone) {
+            curPass++;
+            curIdx = curPass * 4;
+          } else {
+            curIdx = first.nextIndex;
+          }
+          eCtx.restore();
+
+          if (curPass < numPasses) {
+            const jobId = ++_edgeJobId;
+            const jobTx = transform.x;
+            const jobTy = transform.y;
+            const jobK = transform.k;
+            const jobLineWidth = drawScreenW * invK;
+
+            const stepProgressive = () => {
+              if (jobId !== _edgeJobId || _edgeLayerKey !== edgeCacheKey) {
+                _edgeJobRafId = null;
+                return;
+              }
+              const stepCtx = ensureEdgeLayerCanvas(w, h);
+              stepCtx.save();
+              stepCtx.setTransform(1, 0, 0, 1, 0, 0);
+              stepCtx.translate(jobTx, jobTy);
+              stepCtx.scale(jobK, jobK);
+              stepCtx.lineWidth = jobLineWidth;
+              stepCtx.strokeStyle = strokeStyleStr;
+
+              const t0 = performance.now();
+              let frameDrawn = 0;
+              while (curPass < numPasses && frameDrawn < MAX_EDGES_PER_FRAME) {
+                const remain = MAX_EDGES_PER_FRAME - frameDrawn;
+                const stepRes = strokeCoordSlice(
+                  stepCtx,
+                  coords,
+                  coordLen,
+                  curPass,
+                  numPasses,
+                  curIdx,
+                  remain,
+                  strokeChunkSize
+                );
+                frameDrawn += stepRes.drawn;
+                if (stepRes.passDone) {
+                  curPass++;
+                  curIdx = curPass * 4;
+                } else {
+                  curIdx = stepRes.nextIndex;
+                }
+                if (performance.now() - t0 >= 12) break;
+              }
+              stepCtx.restore();
+
+              if (typeof window.draw === "function") {
+                window.draw();
+              }
+
+              if (curPass < numPasses && jobId === _edgeJobId) {
+                _edgeJobRafId = requestAnimationFrame(stepProgressive);
+              } else {
+                _edgeJobRafId = null;
+              }
+            };
+
+            _edgeJobRafId = requestAnimationFrame(stepProgressive);
           }
         }
+      } else {
+        eCtx.restore();
       }
+
+      ctx.drawImage(_edgeLayerCanvas, 0, 0);
     }
+
+    ctx.translate(transform.x, transform.y);
+    ctx.scale(transform.k, transform.k);
 
     // 2. Render visible regulatory arrows on top of normal edges
     if (regEdges && regEdges.length > 0) {
+      ctx.lineWidth = Math.max(edgeW * invK, edgeW);
       const offsetDist = 6 * invK;
       ctx.strokeStyle = `rgba(${CONFIG.visuals.colors.EdgeRGB}, 1.0)`;
 
@@ -587,6 +791,7 @@ window.draw = function () {
 
     let currentDashed = false;
     ctx.setLineDash([]);
+    const NODE_PATH_CHUNK = 500;
 
     buckets.forEach((b) => {
       if (b.isDashed !== currentDashed) {
@@ -595,39 +800,42 @@ window.draw = function () {
       }
 
       ctx.lineWidth = (b.isHollow || b.isDashed ? 1.6 : 1) * invK;
-      ctx.beginPath();
+      ctx.strokeStyle = b.strokeColor;
+      if (b.hasFill) ctx.fillStyle = b.fillColor;
 
       const items = b.items;
-      if (b.isDiamond) {
-        for (let i = 0; i < items.length; i += 3) {
-          const x = items[i];
-          const y = items[i + 1];
-          const r = items[i + 2] * 1.2;
-          ctx.moveTo(x, y - r);
-          ctx.lineTo(x + r, y);
-          ctx.lineTo(x, y + r);
-          ctx.lineTo(x - r, y);
-          ctx.closePath();
+      const chunkFloats = NODE_PATH_CHUNK * 3;
+      for (let start = 0; start < items.length; start += chunkFloats) {
+        const end = Math.min(items.length, start + chunkFloats);
+        ctx.beginPath();
+        if (b.isDiamond) {
+          for (let i = start; i < end; i += 3) {
+            const x = items[i];
+            const y = items[i + 1];
+            const r = items[i + 2] * 1.2;
+            ctx.moveTo(x, y - r);
+            ctx.lineTo(x + r, y);
+            ctx.lineTo(x, y + r);
+            ctx.lineTo(x - r, y);
+            ctx.closePath();
+          }
+        } else {
+          for (let i = start; i < end; i += 3) {
+            const x = items[i];
+            const y = items[i + 1];
+            const r = items[i + 2];
+            ctx.moveTo(x + r, y);
+            ctx.arc(x, y, r, 0, TWO_PI);
+          }
         }
-      } else {
-        for (let i = 0; i < items.length; i += 3) {
-          const x = items[i];
-          const y = items[i + 1];
-          const r = items[i + 2];
-          ctx.moveTo(x + r, y);
-          ctx.arc(x, y, r, 0, TWO_PI);
+
+        if (b.hasFill) {
+          ctx.globalAlpha = b.fillAlpha;
+          ctx.fill();
+          ctx.globalAlpha = 1.0;
         }
+        ctx.stroke();
       }
-
-      if (b.hasFill) {
-        ctx.globalAlpha = b.fillAlpha;
-        ctx.fillStyle = b.fillColor;
-        ctx.fill();
-        ctx.globalAlpha = 1.0;
-      }
-
-      ctx.strokeStyle = b.strokeColor;
-      ctx.stroke();
     });
 
     if (currentDashed) {

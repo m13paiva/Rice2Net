@@ -172,7 +172,9 @@ window.reapplyColors = function () {
   }
   window.updateTargetCounts();
   if (typeof window.updateActiveCounts === "function") window.updateActiveCounts();
-  requestAnimationFrame(window.draw);
+  if (typeof window.invalidateEdgeLayerCache === "function") window.invalidateEdgeLayerCache();
+  if (typeof window.scheduleDraw === "function") window.scheduleDraw();
+  else requestAnimationFrame(window.draw);
 };
 
 /**
