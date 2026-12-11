@@ -80,10 +80,15 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             libwebkit2gtk-4.1-dev \
-            libappindicator3-dev \
+            libayatana-appindicator3-dev \
             librsvg2-dev \
             patchelf \
             libssl-dev \
+            build-essential \
+            curl \
+            wget \
+            file \
+            libxdo-dev \
             python3-pil
 
       - name: Install Pillow for figure optimization (macOS / Windows)
@@ -125,9 +130,23 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ inputs.release_tag || github.ref_name }}
+          INPUT_TAG: ${{ inputs.release_tag }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
           shopt -s nullglob
+          if [ -n "${INPUT_TAG}" ]; then
+            TAG="${INPUT_TAG}"
+          elif [[ "${REF_NAME}" == v2.1.0dev-* ]]; then
+            TAG="v2.1.0dev"
+          else
+            TAG="${REF_NAME}"
+          fi
+
+          if ! gh release view "${TAG}" >/dev/null 2>&1; then
+            echo "Creating prerelease ${TAG}..."
+            gh release create "${TAG}" --prerelease --title "Rice2Net Desktop ${TAG}" --notes "Automated cross-platform desktop installers." || true
+          fi
+
           FILES=()
           for pattern in \
             "src-tauri/target/${{ matrix.target }}/release/bundle/deb/"*.deb \
@@ -141,5 +160,11 @@ jobs:
           done
           if [ ${#FILES[@]} -gt 0 ]; then
             echo "Uploading ${#FILES[@]} installer(s) to release ${TAG}..."
-            gh release upload "${TAG}" "${FILES[@]}" --clobber
+            for attempt in 1 2 3; do
+              if gh release upload "${TAG}" "${FILES[@]}" --clobber; then
+                break
+              fi
+              echo "Upload attempt ${attempt} failed, retrying in 5s..."
+              sleep 5
+            done
           fi
