@@ -42,6 +42,9 @@ All notable changes to Rice2Net are listed here.
   - Updated `setMode()` in `app/graph.js` to toggle `mode-pan` / `mode-select` via `classList` so switching modes never clears `light-mode`, `empty-canvas`, `hide-clusters`, or `is-loading`.
   - Mirrored regulatory annotations onto `RAW_DATA.workingLinks` in `fetchRegulationEdges()` so adjusting the Z-Score slider on an on-demand subnetwork preserves directional regulation edges.
   - Lazily initialized the D3 simulation in `runLocalPhysics()` for non-heavy graphs, guarded `exportPNG()` and `recalculateStatic()` when the canvas is empty, and added right padding to `.detail-title` so wide Edge Details headers never overlap `#detail-close`.
+- **Single-Click "Go to App" Entry from Root & Standalone Homepage (`homepage.html`, `deploy/rice2net.conf`):**
+  - Updated standalone `homepage.html` so clicking **Go to App** sets `sessionStorage.skipHomepage = "true"` before navigating to `index.html`, preventing `index.html` from immediately re-displaying the homepage overlay and requiring a second click.
+  - Updated Nginx root routing in `deploy/rice2net.conf` to serve `index.html` first at `/` (matching local and GitHub Pages hosting so **Go to App** enters the app on the first click without reloading).
 
 ---
 
