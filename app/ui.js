@@ -67,6 +67,11 @@ function updateTargetStats(found, total) {
  * Evaluates active target gene inputs and updates sidebar match counts.
  */
 window.updateTargetCounts = function () {
+  if (!window.HAS_LOADED_NETWORK) {
+    updateTargetStats(0, 0);
+    return;
+  }
+
   const text = document.getElementById("target-input")?.value || "";
   if (!text.trim()) {
     updateTargetStats(0, 0);
@@ -105,7 +110,8 @@ function initDemoModeUI() {
   }
 
   if (!document.getElementById("demo-badge")) {
-    const container = document.getElementById("container") || document.body;
+    const topLeft = document.getElementById("canvas-top-left");
+    const container = topLeft || document.getElementById("container") || document.body;
     const badge = document.createElement("div");
     badge.id = "demo-badge";
     badge.innerHTML = `
@@ -220,7 +226,7 @@ function initUiHoverTooltips() {
 
     const sidebar = el.closest("#sidebar");
     const legend = el.closest("#legend");
-    const toolbar = el.closest("#toolbar");
+    const toolbar = el.closest("#toolbar") || el.closest("#canvas-top-left");
 
     if (sidebar) {
       const sbRect = sidebar.getBoundingClientRect();
@@ -308,9 +314,47 @@ function initUiHoverTooltips() {
   window.hideUiHoverTooltip = hideTooltip;
 }
 
+function pulseSidebarSection(el) {
+  if (!el || !el.classList) return;
+  el.classList.remove("sidebar-section-pulse");
+  void el.offsetWidth;
+  el.classList.add("sidebar-section-pulse");
+}
+
+function openExclusiveSidebarSection(sectionId) {
+  const sidebar = document.getElementById("sidebar");
+  if (sidebar) {
+    sidebar.querySelectorAll("details").forEach((det) => {
+      if (det.id !== sectionId) {
+        det.open = false;
+      }
+    });
+  }
+  const section = document.getElementById(sectionId);
+  if (section) {
+    section.open = true;
+    section.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    pulseSidebarSection(section);
+  }
+}
+
+window.openTargetExplorerFromEmpty = function () {
+  openExclusiveSidebarSection("target-explorer-section");
+  const input = document.getElementById("target-input");
+  if (input) {
+    setTimeout(() => input.focus(), 60);
+  }
+};
+
+window.openImportFromEmpty = function () {
+  openExclusiveSidebarSection("import-section");
+};
+
 initDemoModeUI();
 initUiHoverTooltips();
 
-if (typeof window.__APP_CORE__.main === 'function') {
+if (typeof window.__APP_CORE__.initEmptyApp === "function") {
+  window.__APP_CORE__.initEmptyApp();
+} else if (typeof window.__APP_CORE__.main === "function") {
   window.__APP_CORE__.main();
 }

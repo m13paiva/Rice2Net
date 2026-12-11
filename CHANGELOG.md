@@ -4,6 +4,39 @@ All notable changes to Rice2Net are listed here.
 
 ---
 
+## [2.1.0]
+
+### Added
+- **Empty-Canvas Start Menu & Theme-Aware Logos (`index.html`, `style.css`, `app/data.js`, `app/ui.js`, `figures/rice2net_logo_dark.png`, `figures/rice2net_logo_light.png`):**
+  - Replaced heavy automatic global-network loading on startup (`1,556,409` edges) with an instant empty-canvas start screen displaying transparent dark/light Rice2Net logos (preserving all rice grains inside the bowl "c"), live database readiness stats (`GET /api/network/meta`), drag-and-drop import support, and three start actions: **Show Global Network**, **Filter Subnetwork**, and **Import Network**.
+  - Added a dedicated **Imported Network Start Menu** shown when clearing the canvas while working with an imported network (`Imported network ready · X connected genes · Y edges`), replacing **Import Network** with **Clear Imports** (*Return to reference database*) and scoping **Show Global Network** / **Filter Subnetwork** to the active imported dataset.
+  - Clicking **Filter Subnetwork** or **Import Network** from the start menu closes all other open Control Panel sections before expanding and focusing only the target tab.
+- **On-Demand Database Query Endpoints & Cached Server Gene Catalog (`server/server.js`, `server/community_discovery.js`, `app/api.js`):**
+  - Added a lazily cached, startup-warmed server-side gene alias catalog (`46,036` genes resolving RAP gene/transcript IDs, MSU IDs with/without `LOC_` and isoforms, symbols, identifiers, and `tf_id`).
+  - Added `GET /api/network/meta` (cached Z-Score bounds and gene/edge summary counts), `POST /api/network/subnetwork` (gzipped `compact-v1` target-centered BFS extraction with `depth`, `connectNeighbors`, `prune`, `minZ`, and rogue target preservation), `POST /api/network/expand` (1st-degree neighbor and optional cross-edge expansion at `minZ`), `GET /api/network/node/:id/neighbor-count` (indexed expand-availability check for the Select-mode context menu), and `POST /api/network/nodes/resolve` (batch lightweight node type/alias hydration for custom imports without loading the global network).
+  - Extended `POST /api/analyze/community-discovery`, `POST /api/analyze/ora`, and `POST /api/analyze/term-genes` with cached server-side global-network background resolution (`zScoreThreshold`), ensuring **All genes in global network** ORA works accurately even when the global network has not been loaded client-side.
+  - Implemented matching Static Web Demo support for all new `RICE2NET_API` adapter methods in `app/api.js`.
+- **Top-Left "Clear Canvas" Button (`index.html`, `style.css`, `app/controls.js`):**
+  - Replaced the **Clear Targets** button inside Target Explorer with a **Clear Canvas** button positioned immediately to the right of the Pan/Select/Auto-Fit toolbar (`#canvas-top-left`).
+
+### Changed
+- **On-Demand Subnetwork Filtering, Node Expansion & Non-Blocking Exit Flows (`app/filter.js`, `app/interactions.js`, `app/data.js`, `app/core.js`, `app/analyze.js`, `app/controls.js`):**
+  - Collapsed **Target Explorer** by default on startup, with **Z-Score Threshold** bounds initialized immediately from `GET /api/network/meta`.
+  - Switched `runFilter()`, `expandNode()`, Select-mode context-menu expand checks, and custom-import `hydrateMetadata()` to query the backend on demand when the global network is not loaded in memory (while preserving instant client-side execution once the global or an imported network is loaded).
+  - Updated **Clear Canvas**, **Clear Imports** / import `✕` close actions, legacy `resetToFull()`, and popping the final remaining node (`popNode()`) to return immediately to the Reference Database or Imported Network start menu instead of forcing a heavy global-network reload; clicking **Show Global Network** again restores from the in-memory session cache when already fetched.
+- **Sidebar About Button Logo (`index.html`, `style.css`):**
+  - Replaced the written `"Rice2Net"` text in the bottom sidebar **About** button with the transparent dark-theme Rice2Net logo.
+- **Documentation (`README.md`, `homepage.html`):**
+  - Updated *Usage*, *Target Explorer*, *Import*, *Client Modules*, and *Server Communication* sections to document the v2.1.0 empty-canvas startup, **Clear Canvas** / **Clear Imports** workflow, and on-demand API endpoints.
+
+### Fixed
+- **Body Class Preservation, Subnetwork Regulation Persistence & Empty-State Guards (`app/graph.js`, `app/data.js`, `app/core.js`, `app/exporters.js`, `app/controls.js`):**
+  - Updated `setMode()` in `app/graph.js` to toggle `mode-pan` / `mode-select` via `classList` so switching modes never clears `light-mode`, `empty-canvas`, `hide-clusters`, or `is-loading`.
+  - Mirrored regulatory annotations onto `RAW_DATA.workingLinks` in `fetchRegulationEdges()` so adjusting the Z-Score slider on an on-demand subnetwork preserves directional regulation edges.
+  - Lazily initialized the D3 simulation in `runLocalPhysics()` for non-heavy graphs and guarded `exportPNG()` and `recalculateStatic()` when the canvas is empty.
+
+---
+
 ## [2.0.4]
 
 ### Added

@@ -61,7 +61,10 @@ app.use((req, res, next) => {
   if (
     req.path === "/api/analyze/community-discovery" ||
     req.path === "/api/analyze/ora" ||
-    req.path === "/api/analyze/term-genes"
+    req.path === "/api/analyze/term-genes" ||
+    req.path === "/api/network/expand" ||
+    req.path === "/api/network/subnetwork" ||
+    req.path === "/api/network/nodes/resolve"
   ) {
     return analysisJsonParser(req, res, next);
   }
@@ -106,6 +109,726 @@ const isValidIdentifier = (id) => {
   if (typeof id !== "string") return false;
   return /^[a-zA-Z0-9_\.\:\-]{1,128}$/.test(id.trim());
 };
+
+const toNeo4jNum = (v) =>
+  v !== null && v !== undefined && typeof v.toNumber === "function" ? v.toNumber() : v;
+
+// Cached lightweight Gene Catalog & Network Meta for fast on-demand subnetwork/expand/resolve queries
+let cachedGeneCatalogPromise = null;
+let cachedNetworkMetaPromise = null;
+
+function normGeneKey(val) {
+  return String(val || "").trim().toLowerCase();
+}
+
+function normMsuKey(val) {
+  return normGeneKey(val).replace(/^loc_/, "").replace(/\.\d+$/, "");
+}
+
+function normRapKey(val) {
+  return normGeneKey(val).replace(/^(os\d{2})t(\d{7})(-\d+)?$/, "$1g$2");
+}
+
+function isPlaceholderVal(val) {
+  if (val === null || val === undefined) return true;
+  const s = String(val).trim().toLowerCase();
+  return !s || s === "." || s === "-" || s === "null" || s === "none";
+}
+
+function getGeneCatalog() {
+  if (!cachedGeneCatalogPromise) {
+    cachedGeneCatalogPromise = (async () => {
+      const t0 = Date.now();
+      const session = driver.session({ defaultAccessMode: neo4j.session.READ });
+      try {
+        const res = await session.run(`
+          MATCH (n:Gene)
+          RETURN n.id AS id,
+                 n.x AS x,
+                 n.y AS y,
+                 n.deg AS deg,
+                 n.type AS type,
+                 n.symbol AS symbol,
+                 n.msu_id AS msu_id,
+                 n.identifier AS identifier,
+                 n.tf_id AS tf_id
+        `);
+
+        const byId = new Map();
+        const aliasMap = new Map(); // normalized key -> Set<canonicalId>
+        const msuMap = new Map();   // normalized msu -> Set<canonicalId>
+        let connectedGenes = 0;
+
+        const addToMap = (map, key, canonicalId) => {
+          if (!key || isPlaceholderVal(key)) return;
+          let set = map.get(key);
+          if (!set) {
+            set = new Set();
+            map.set(key, set);
+          }
+          set.add(canonicalId);
+        };
+
+        const registerField = (val, canonicalId, isMsuField = false) => {
+          if (isPlaceholderVal(val)) return;
+          const str = String(val).trim();
+          const parts = isMsuField
+            ? str.split(/[,;\s]+/).map((p) => p.trim()).filter(Boolean)
+            : [str];
+
+          for (const part of parts) {
+            if (isPlaceholderVal(part)) continue;
+            const low = normGeneKey(part);
+            addToMap(aliasMap, low, canonicalId);
+
+            const rap = normRapKey(low);
+            if (rap !== low) addToMap(aliasMap, rap, canonicalId);
+
+            if (low.startsWith("os") && low.length > 3 && !/^os\d{2}[gt]\d+/i.test(low)) {
+              addToMap(aliasMap, low.slice(2), canonicalId);
+            }
+
+            if (isMsuField || low.startsWith("loc_os") || /^os\d{2}g\d{5}(\.\d+)?$/i.test(low)) {
+              addToMap(msuMap, normMsuKey(low), canonicalId);
+            }
+          }
+        };
+
+        for (const r of res.records) {
+          const rawId = r.get("id");
+          if (!rawId) continue;
+          const id = String(rawId).trim();
+          const xVal = r.get("x");
+          const yVal = r.get("y");
+          const degVal = toNeo4jNum(r.get("deg"));
+          const geneObj = {
+            id,
+            x: xVal !== undefined ? xVal : null,
+            y: yVal !== undefined ? yVal : null,
+            deg: degVal !== null && degVal !== undefined ? degVal : 0,
+            originalType: r.get("type") || "Gene",
+            symbol: r.get("symbol"),
+            msu_id: r.get("msu_id"),
+            identifier: r.get("identifier"),
+            isRogue: xVal === null || xVal === undefined,
+          };
+          if ((geneObj.deg || 0) > 0) connectedGenes++;
+
+          byId.set(id, geneObj);
+          registerField(id, id, false);
+          registerField(geneObj.msu_id, id, true);
+          registerField(geneObj.identifier, id, false);
+          registerField(geneObj.symbol, id, false);
+          registerField(r.get("tf_id"), id, true);
+        }
+
+        const resolveTokens = (rawTokens) => {
+          const resolved = new Set();
+          if (!Array.isArray(rawTokens)) return resolved;
+          for (const raw of rawTokens) {
+            if (isPlaceholderVal(raw)) continue;
+            const low = normGeneKey(raw);
+            const candidates = [];
+            const direct = aliasMap.get(low);
+            if (direct) candidates.push(direct);
+
+            const rap = normRapKey(low);
+            if (rap !== low) {
+              const rSet = aliasMap.get(rap);
+              if (rSet) candidates.push(rSet);
+            }
+
+            if (low.startsWith("os") && low.length > 3 && !/^os\d{2}[gt]\d+/i.test(low)) {
+              const osSet = aliasMap.get(low.slice(2));
+              if (osSet) candidates.push(osSet);
+            }
+
+            const msu = normMsuKey(low);
+            if (msu) {
+              const mSet = msuMap.get(msu);
+              if (mSet) candidates.push(mSet);
+            }
+
+            for (const set of candidates) {
+              set.forEach((cid) => resolved.add(cid));
+            }
+          }
+          return resolved;
+        };
+
+        const resolveSingle = (rawToken) => {
+          if (isPlaceholderVal(rawToken)) return null;
+          const trimmed = String(rawToken).trim();
+          if (byId.has(trimmed)) return byId.get(trimmed);
+          const low = normGeneKey(trimmed);
+          const fromAlias = aliasMap.get(low);
+          if (fromAlias && fromAlias.size > 0) {
+            return byId.get(fromAlias.values().next().value) || null;
+          }
+          const rap = normRapKey(low);
+          if (rap !== low) {
+            const rSet = aliasMap.get(rap);
+            if (rSet && rSet.size > 0) return byId.get(rSet.values().next().value) || null;
+          }
+          const msu = normMsuKey(low);
+          if (msu) {
+            const mSet = msuMap.get(msu);
+            if (mSet && mSet.size > 0) return byId.get(mSet.values().next().value) || null;
+          }
+          if (low.startsWith("os") && low.length > 3 && !/^os\d{2}[gt]\d+/i.test(low)) {
+            const osSet = aliasMap.get(low.slice(2));
+            if (osSet && osSet.size > 0) return byId.get(osSet.values().next().value) || null;
+          }
+          return null;
+        };
+
+        console.log(
+          `[NetworkCatalog] Cached ${byId.size} genes (${connectedGenes} connected) in ${Date.now() - t0} ms.`
+        );
+        return {
+          byId,
+          aliasMap,
+          msuMap,
+          totalGenes: byId.size,
+          connectedGenes,
+          resolveTokens,
+          resolveSingle,
+        };
+      } finally {
+        await session.close();
+      }
+    })().catch((err) => {
+      cachedGeneCatalogPromise = null;
+      throw err;
+    });
+  }
+  return cachedGeneCatalogPromise;
+}
+
+function getNetworkMeta() {
+  if (!cachedNetworkMetaPromise) {
+    cachedNetworkMetaPromise = (async () => {
+      const t0 = Date.now();
+      const session = driver.session({ defaultAccessMode: neo4j.session.READ });
+      try {
+        const [edgeRes, catalog] = await Promise.all([
+          session.run(`
+            MATCH ()-[r:INTERACTS_WITH]->()
+            RETURN count(r) AS totalEdges, min(r.z_score) AS minZ, max(r.z_score) AS maxZ
+          `),
+          getGeneCatalog(),
+        ]);
+
+        const rec = edgeRes.records[0];
+        const totalEdges = rec ? toNeo4jNum(rec.get("totalEdges")) || 0 : 0;
+        const rawMinZ = rec ? rec.get("minZ") : null;
+        const rawMaxZ = rec ? rec.get("maxZ") : null;
+        const hasZScore =
+          rawMinZ !== null &&
+          rawMinZ !== undefined &&
+          rawMaxZ !== null &&
+          rawMaxZ !== undefined &&
+          Number.isFinite(Number(rawMinZ)) &&
+          Number.isFinite(Number(rawMaxZ));
+
+        let minZ = 0;
+        let maxZ = 1;
+        let defaultThreshold = 1;
+        if (hasZScore) {
+          const roundedMin = Math.floor(Number(rawMinZ) * 100) / 100;
+          const roundedMax = Math.ceil(Number(rawMaxZ) * 100) / 100;
+          minZ = roundedMin;
+          maxZ = roundedMax > roundedMin ? roundedMax : roundedMin + 0.01;
+          defaultThreshold = Math.min(maxZ, Math.max(minZ, 1));
+        }
+
+        const meta = {
+          hasZScore,
+          minZ,
+          maxZ,
+          defaultThreshold,
+          totalGenes: catalog.totalGenes,
+          connectedGenes: catalog.connectedGenes,
+          totalEdges,
+        };
+        console.log(`[NetworkMeta] Ready in ${Date.now() - t0} ms:`, meta);
+        return meta;
+      } finally {
+        await session.close();
+      }
+    })().catch((err) => {
+      cachedNetworkMetaPromise = null;
+      throw err;
+    });
+  }
+  return cachedNetworkMetaPromise;
+}
+
+function sendCompactJsonResponse(req, res, payload) {
+  const jsonStr = JSON.stringify(payload);
+  const acceptEncoding = String(req.headers["accept-encoding"] || "");
+  if (acceptEncoding.includes("gzip") && jsonStr.length > 8192) {
+    res.setHeader("Content-Type", "application/json");
+    res.setHeader("Vary", "Accept-Encoding");
+    res.setHeader("Content-Encoding", "gzip");
+    zlib.gzip(Buffer.from(jsonStr, "utf8"), { level: 1 }, (err, compressed) => {
+      if (err) {
+        if (!res.headersSent) res.status(500).json({ error: "Compression failed." });
+        return;
+      }
+      res.end(compressed);
+    });
+  } else {
+    res.json(payload);
+  }
+}
+
+/**
+ * GET /api/network/meta
+ * Returns lightweight cached global network metadata (Z-Score bounds, gene/edge counts)
+ * for instant empty-canvas startup without streaming the full interactome.
+ */
+app.get("/api/network/meta", async (req, res) => {
+  try {
+    const meta = await getNetworkMeta();
+    res.json(meta);
+  } catch (error) {
+    console.error("Network meta error:", error);
+    res.status(500).json({ error: "Failed to retrieve network metadata." });
+  }
+});
+
+/**
+ * POST /api/network/nodes/resolve
+ * Resolves a batch of gene tokens (RAP, RAP transcript, MSU, symbol, identifier)
+ * into lightweight node summaries for hydrating imported networks without global init.
+ */
+app.post("/api/network/nodes/resolve", async (req, res) => {
+  const { ids } = req.body || {};
+  if (!Array.isArray(ids) || ids.length === 0) {
+    return res.status(400).json({ error: "Invalid gene IDs list provided." });
+  }
+
+  try {
+    const catalog = await getGeneCatalog();
+    const resolvedById = {};
+    const limit = Math.min(ids.length, 10000);
+    for (let i = 0; i < limit; i++) {
+      const raw = ids[i];
+      if (typeof raw !== "string" && typeof raw !== "number") continue;
+      const key = String(raw).trim();
+      if (!key || key.length > 128 || resolvedById[key]) continue;
+      const hit = catalog.resolveSingle(key);
+      if (hit) {
+        resolvedById[key] = {
+          id: hit.id,
+          originalType: hit.originalType,
+          symbol: hit.symbol,
+          msu_id: hit.msu_id,
+          identifier: hit.identifier,
+          deg: hit.deg,
+        };
+      }
+    }
+    res.json({ resolvedById });
+  } catch (error) {
+    console.error("Node resolve error:", error);
+    res.status(500).json({ error: "Failed to resolve node identifiers." });
+  }
+});
+
+/**
+ * GET /api/network/node/:id/neighbor-count
+ * Returns the number of unique direct INTERACTS_WITH neighbors for a gene at the given minZ threshold.
+ * Used by the Select Mode right-click context menu to determine whether Expand is available.
+ */
+app.get("/api/network/node/:id/neighbor-count", async (req, res) => {
+  const nodeId = String(req.params.id || "").trim();
+  if (!isValidIdentifier(nodeId)) {
+    return res.status(400).json({ error: "Invalid gene identifier." });
+  }
+
+  const rawMinZ =
+    req.query.minZ !== undefined && req.query.minZ !== "" ? Number(req.query.minZ) : null;
+  const minZ = rawMinZ !== null && Number.isFinite(rawMinZ) ? rawMinZ : null;
+
+  const session = driver.session({ defaultAccessMode: neo4j.session.READ });
+  try {
+    const result = await session.run(
+      `
+      MATCH (n:Gene {id: $nodeId})-[r:INTERACTS_WITH]-(m:Gene)
+      WHERE m.id <> $nodeId AND ($minZ IS NULL OR r.z_score >= $minZ)
+      RETURN count(DISTINCT m) AS cnt
+      `,
+      { nodeId, minZ }
+    );
+    const cnt = result.records[0] ? toNeo4jNum(result.records[0].get("cnt")) || 0 : 0;
+    res.json({ id: nodeId, count: cnt });
+  } catch (error) {
+    console.error("Neighbor count error:", error);
+    res.status(500).json({ error: "Failed to query neighbor count." });
+  } finally {
+    await session.close();
+  }
+});
+
+/**
+ * POST /api/network/subnetwork
+ * Extracts a target-centered subnetwork directly from Neo4j (resolving multi-format gene IDs,
+ * performing BFS up to `depth` hops with optional minZ, connectNeighbors, and leaf pruning).
+ */
+app.post("/api/network/subnetwork", heavyQueryLimiter, async (req, res) => {
+  const body = req.body || {};
+  const rawTargets = Array.isArray(body.targets) ? body.targets : [];
+  if (rawTargets.length === 0) {
+    return res.status(400).json({ error: "Target genes list is required." });
+  }
+
+  const parsedDepth = parseInt(body.depth, 10);
+  const depth = Number.isFinite(parsedDepth) ? Math.max(0, Math.min(parsedDepth, 6)) : 1;
+  const connectNeighbors = body.connectNeighbors !== false;
+  const prune = Boolean(body.prune);
+  const rawMinZ =
+    body.minZ !== undefined && body.minZ !== null && body.minZ !== ""
+      ? Number(body.minZ)
+      : null;
+  const minZ = rawMinZ !== null && Number.isFinite(rawMinZ) ? rawMinZ : null;
+
+  const session = driver.session({ defaultAccessMode: neo4j.session.READ });
+  try {
+    const catalog = await getGeneCatalog();
+    const cleanedTargets = rawTargets
+      .filter((t) => typeof t === "string" || typeof t === "number")
+      .map((t) => String(t).trim())
+      .filter((t) => t.length > 0 && t.length <= 128)
+      .slice(0, 5000);
+
+    const startNodes = catalog.resolveTokens(cleanedTargets);
+    if (startNodes.size === 0) {
+      return res.json({
+        format: "compact-v1",
+        nodes: [],
+        edges: [],
+        resolvedTargetIds: [],
+      });
+    }
+
+    const CHUNK_SIZE = 2000;
+    const edgeMap = new Map(); // canonicalKey -> { s, t, w, z, sign }
+    const addEdge = (s, t, w, z, sign) => {
+      if (!s || !t || s === t) return;
+      const key = s < t ? `${s}|${t}` : `${t}|${s}`;
+      if (!edgeMap.has(key)) {
+        edgeMap.set(key, {
+          s,
+          t,
+          w: w !== null && w !== undefined ? w : 1,
+          z: z !== null && z !== undefined ? z : null,
+          sign: sign || null,
+        });
+      }
+    };
+
+    const visitedNodes = new Set(startNodes);
+    let currentLayer = new Set(startNodes);
+
+    for (let step = 0; step < depth; step++) {
+      if (currentLayer.size === 0) break;
+      const layerArr = Array.from(currentLayer);
+      const nextLayer = new Set();
+
+      for (let i = 0; i < layerArr.length; i += CHUNK_SIZE) {
+        const chunk = layerArr.slice(i, i + CHUNK_SIZE);
+        if (!connectNeighbors) {
+          const r = await session.run(
+            `
+            UNWIND $ids AS gid
+            MATCH (n:Gene {id: gid})-[r:INTERACTS_WITH]-(m:Gene)
+            WHERE ($minZ IS NULL OR r.z_score >= $minZ)
+            RETURN startNode(r).id AS s,
+                   endNode(r).id AS t,
+                   r.weight AS w,
+                   r.z_score AS z,
+                   r.sign AS sign,
+                   m.id AS nbr
+            `,
+            { ids: chunk, minZ }
+          );
+          for (const rec of r.records) {
+            const s = rec.get("s");
+            const t = rec.get("t");
+            const nbr = rec.get("nbr");
+            addEdge(s, t, rec.get("w"), rec.get("z"), rec.get("sign"));
+            if (nbr && !visitedNodes.has(nbr)) {
+              visitedNodes.add(nbr);
+              nextLayer.add(nbr);
+            }
+          }
+        } else {
+          const r = await session.run(
+            `
+            UNWIND $ids AS gid
+            MATCH (n:Gene {id: gid})-[r:INTERACTS_WITH]-(m:Gene)
+            WHERE ($minZ IS NULL OR r.z_score >= $minZ)
+            RETURN DISTINCT m.id AS nbr
+            `,
+            { ids: chunk, minZ }
+          );
+          for (const rec of r.records) {
+            const nbr = rec.get("nbr");
+            if (nbr && !visitedNodes.has(nbr)) {
+              visitedNodes.add(nbr);
+              nextLayer.add(nbr);
+            }
+          }
+        }
+      }
+      currentLayer = nextLayer;
+    }
+
+    if (connectNeighbors && visitedNodes.size > 1) {
+      const allVisitedArr = Array.from(visitedNodes);
+      for (let i = 0; i < allVisitedArr.length; i += CHUNK_SIZE) {
+        const chunk = allVisitedArr.slice(i, i + CHUNK_SIZE);
+        const r = await session.run(
+          `
+          UNWIND $batchIds AS sid
+          MATCH (s:Gene {id: sid})-[r:INTERACTS_WITH]->(t:Gene)
+          WHERE t.id IN $allIds AND ($minZ IS NULL OR r.z_score >= $minZ)
+          RETURN s.id AS s, t.id AS t, r.weight AS w, r.z_score AS z, r.sign AS sign
+          `,
+          { batchIds: chunk, allIds: allVisitedArr, minZ }
+        );
+        for (const rec of r.records) {
+          addEdge(rec.get("s"), rec.get("t"), rec.get("w"), rec.get("z"), rec.get("sign"));
+        }
+      }
+    }
+
+    let keptEdges = Array.from(edgeMap.values());
+
+    // Iterative degree-1 leaf pruning (protecting target startNodes)
+    if (prune && keptEdges.length > 0) {
+      const localAdj = new Map();
+      for (let i = 0; i < keptEdges.length; i++) {
+        const e = keptEdges[i];
+        if (!localAdj.has(e.s)) localAdj.set(e.s, new Set());
+        if (!localAdj.has(e.t)) localAdj.set(e.t, new Set());
+        localAdj.get(e.s).add(e.t);
+        localAdj.get(e.t).add(e.s);
+      }
+
+      const queue = [];
+      localAdj.forEach((neighbors, id) => {
+        if (neighbors.size === 1 && !startNodes.has(id)) queue.push(id);
+      });
+
+      const removedNodes = new Set();
+      let head = 0;
+      while (head < queue.length) {
+        const u = queue[head++];
+        removedNodes.add(u);
+        const neighbors = localAdj.get(u);
+        if (!neighbors) continue;
+        for (const v of neighbors) {
+          if (removedNodes.has(v)) continue;
+          const vNeighbors = localAdj.get(v);
+          vNeighbors.delete(u);
+          if (vNeighbors.size === 1 && !startNodes.has(v)) queue.push(v);
+        }
+      }
+
+      if (removedNodes.size > 0) {
+        keptEdges = keptEdges.filter((e) => !removedNodes.has(e.s) && !removedNodes.has(e.t));
+      }
+    }
+
+    const connectedNodeIds = new Set();
+    for (let i = 0; i < keptEdges.length; i++) {
+      connectedNodeIds.add(keptEdges[i].s);
+      connectedNodeIds.add(keptEdges[i].t);
+    }
+
+    const outNodes = [];
+    const nodeIdxById = new Map();
+
+    const pushNode = (id, isRogueNode) => {
+      if (nodeIdxById.has(id)) return;
+      const base = catalog.byId.get(id);
+      if (!base) return;
+      nodeIdxById.set(id, outNodes.length);
+      outNodes.push({
+        id: base.id,
+        x: null,
+        y: null,
+        deg: base.deg,
+        originalType: base.originalType,
+        symbol: base.symbol,
+        msu_id: base.msu_id,
+        identifier: base.identifier,
+        isTarget: startNodes.has(id),
+        isRogue: isRogueNode,
+      });
+    };
+
+    connectedNodeIds.forEach((id) => pushNode(id, false));
+    startNodes.forEach((id) => {
+      if (!connectedNodeIds.has(id)) pushNode(id, true);
+    });
+
+    const outEdges = [];
+    for (let i = 0; i < keptEdges.length; i++) {
+      const e = keptEdges[i];
+      const sIdx = nodeIdxById.get(e.s);
+      const tIdx = nodeIdxById.get(e.t);
+      if (sIdx === undefined || tIdx === undefined) continue;
+      const signCode = e.sign === "+" ? 1 : e.sign === "-" ? -1 : 0;
+      outEdges.push([sIdx, tIdx, e.w, e.z, signCode]);
+    }
+
+    sendCompactJsonResponse(req, res, {
+      format: "compact-v1",
+      nodes: outNodes,
+      edges: outEdges,
+      resolvedTargetIds: Array.from(startNodes),
+    });
+  } catch (error) {
+    console.error("Subnetwork query error:", error);
+    res.status(500).json({ error: "Failed to query subnetwork from database." });
+  } finally {
+    await session.close();
+  }
+});
+
+/**
+ * POST /api/network/expand
+ * Fetches missing 1st-degree neighbors (and optional cross-edges to existing canvas nodes)
+ * for a single node directly from Neo4j at the active Z-Score threshold.
+ */
+app.post("/api/network/expand", async (req, res) => {
+  const body = req.body || {};
+  const nodeId = typeof body.nodeId === "string" ? body.nodeId.trim() : "";
+  if (!isValidIdentifier(nodeId)) {
+    return res.status(400).json({ error: "Valid nodeId is required." });
+  }
+
+  const existingArr = Array.isArray(body.existingNodeIds)
+    ? body.existingNodeIds
+        .filter((id) => typeof id === "string" && isValidIdentifier(id))
+        .map((id) => id.trim())
+    : [];
+  const existingSet = new Set(existingArr);
+  existingSet.add(nodeId);
+
+  const connectNeighbors = body.connectNeighbors !== false;
+  const rawMinZ =
+    body.minZ !== undefined && body.minZ !== null && body.minZ !== ""
+      ? Number(body.minZ)
+      : null;
+  const minZ = rawMinZ !== null && Number.isFinite(rawMinZ) ? rawMinZ : null;
+
+  const session = driver.session({ defaultAccessMode: neo4j.session.READ });
+  try {
+    const catalog = await getGeneCatalog();
+    const directRes = await session.run(
+      `
+      MATCH (n:Gene {id: $nodeId})-[r:INTERACTS_WITH]-(m:Gene)
+      WHERE m.id <> $nodeId AND ($minZ IS NULL OR r.z_score >= $minZ)
+      RETURN startNode(r).id AS s,
+             endNode(r).id AS t,
+             r.weight AS w,
+             r.z_score AS z,
+             r.sign AS sign,
+             m.id AS nbr
+      `,
+      { nodeId, minZ }
+    );
+
+    const newNeighborIds = new Set();
+    const edgeMap = new Map();
+    const addEdge = (s, t, w, z, sign) => {
+      if (!s || !t || s === t) return;
+      const key = s < t ? `${s}|${t}` : `${t}|${s}`;
+      if (!edgeMap.has(key)) {
+        edgeMap.set(key, {
+          source: s,
+          target: t,
+          weight: w !== null && w !== undefined ? w : 1,
+          z_score: z !== null && z !== undefined ? z : null,
+          sign: sign || null,
+          has_interacts: true,
+          has_regulates: false,
+        });
+      }
+    };
+
+    for (const rec of directRes.records) {
+      const s = rec.get("s");
+      const t = rec.get("t");
+      const nbr = rec.get("nbr");
+      addEdge(s, t, rec.get("w"), rec.get("z"), rec.get("sign"));
+      if (nbr && !existingSet.has(nbr)) {
+        newNeighborIds.add(nbr);
+      }
+    }
+
+    if (connectNeighbors && newNeighborIds.size > 0) {
+      const allWorkingSet = new Set(existingSet);
+      newNeighborIds.forEach((id) => allWorkingSet.add(id));
+      const allWorkingArr = Array.from(allWorkingSet);
+      const newIdsArr = Array.from(newNeighborIds);
+      const CHUNK_SIZE = 1000;
+
+      for (let i = 0; i < newIdsArr.length; i += CHUNK_SIZE) {
+        const chunk = newIdsArr.slice(i, i + CHUNK_SIZE);
+        const crossRes = await session.run(
+          `
+          UNWIND $newIds AS nid
+          MATCH (a:Gene {id: nid})-[r:INTERACTS_WITH]-(b:Gene)
+          WHERE b.id IN $allIds AND ($minZ IS NULL OR r.z_score >= $minZ)
+          RETURN startNode(r).id AS s,
+                 endNode(r).id AS t,
+                 r.weight AS w,
+                 r.z_score AS z,
+                 r.sign AS sign
+          `,
+          { newIds: chunk, allIds: allWorkingArr, minZ }
+        );
+        for (const rec of crossRes.records) {
+          addEdge(rec.get("s"), rec.get("t"), rec.get("w"), rec.get("z"), rec.get("sign"));
+        }
+      }
+    }
+
+    const newNodes = [];
+    newNeighborIds.forEach((id) => {
+      const base = catalog.byId.get(id);
+      if (base) {
+        newNodes.push({
+          id: base.id,
+          x: null,
+          y: null,
+          deg: base.deg,
+          originalType: base.originalType,
+          symbol: base.symbol,
+          msu_id: base.msu_id,
+          identifier: base.identifier,
+          isRogue: false,
+        });
+      }
+    });
+
+    sendCompactJsonResponse(req, res, {
+      nodes: newNodes,
+      edges: Array.from(edgeMap.values()),
+    });
+  } catch (error) {
+    console.error("Expand node query error:", error);
+    res.status(500).json({ error: "Failed to expand node neighbors." });
+  } finally {
+    await session.close();
+  }
+});
 
 /**
  * GET /api/network/init
@@ -917,4 +1640,8 @@ app.post("/api/analyze/term-genes", async (req, res) => {
 
 app.listen(PORT, "127.0.0.1", () => {
   console.log(`Protected API Middleware running on port ${PORT}.`);
+  // Warm lightweight gene catalog & Z-Score bounds in background so first empty-canvas load is instant
+  getNetworkMeta().catch((err) => {
+    console.warn("[Startup Warmup] Deferred network meta load:", err.message);
+  });
 });

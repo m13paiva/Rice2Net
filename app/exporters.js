@@ -550,6 +550,10 @@ window.exportGenesTSV = async function () {
  * Generates a high-resolution PNG image export of the current canvas view and legend overlay.
  */
 window.exportPNG = function () {
+  if (!nodes || nodes.length === 0) {
+    alert("No visible nodes to export.");
+    return;
+  }
   const loader = document.getElementById("loader");
   const loaderText = document.getElementById("loader-text");
   const progressBar = document.getElementById("progress-bar");

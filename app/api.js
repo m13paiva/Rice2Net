@@ -51,6 +51,7 @@
   // In-memory caches for Static Demo Mode
   const staticCache = {
     network: null,
+    meta: null,
     clusters: null,
     metadata: null,
     metadataLookup: null,
@@ -280,6 +281,446 @@
     }
     const raw = await fetchJson(`${getApiBase()}/api/network/init`);
     return unpackCompactNetwork(raw);
+  }
+
+  function edgeMeetsMinZ(e, minZ) {
+    if (minZ === null || minZ === undefined || !Number.isFinite(Number(minZ))) return true;
+    if (!e || e.z_score === null || e.z_score === undefined || e.z_score === "") return false;
+    const z = Number(e.z_score);
+    return Number.isFinite(z) && z >= Number(minZ);
+  }
+
+  function staticMatchesTargetToken(node, tokenSet, tokenMsuSet) {
+    const isBlank = (v) => {
+      if (v === null || v === undefined) return false;
+      const s = String(v).trim().toLowerCase();
+      return !s || s === "." || s === "-" || s === "null" || s === "none";
+    };
+    const matchSingle = (val, isMsu = false) => {
+      if (!val || isBlank(val)) return false;
+      const low = normalizeLookupKey(val);
+      if (tokenSet.has(low)) return true;
+      if (low.startsWith("os") && !/^os\d{2}[gt]\d+/i.test(low) && tokenSet.has(low.slice(2))) {
+        return true;
+      }
+      const rap = normalizeRapKey(low);
+      if (rap !== low && tokenSet.has(rap)) return true;
+      if (isMsu || low.startsWith("loc_os") || /^os\d{2}g\d{5}(\.\d+)?$/i.test(low)) {
+        if (tokenMsuSet.has(normalizeMsuKey(low))) return true;
+      }
+      return false;
+    };
+    const matchField = (val, isMsu = false) => {
+      if (!val || isBlank(val)) return false;
+      const s = String(val).trim();
+      if (matchSingle(s, isMsu)) return true;
+      if (isMsu && (s.includes(",") || s.includes(";") || s.includes(" "))) {
+        return s.split(/[,;\s]+/).map((p) => p.trim()).filter(Boolean).some((p) => matchSingle(p, true));
+      }
+      return false;
+    };
+
+    if (matchField(node.id)) return true;
+    if (node.rap_id && matchField(node.rap_id)) return true;
+    if (node.msu_id && matchField(node.msu_id, true)) return true;
+    if (node.identifier && matchField(node.identifier)) return true;
+    if (node.tf_id && matchField(node.tf_id, true)) return true;
+    if (node.symbol && matchField(node.symbol)) return true;
+    return false;
+  }
+
+  /**
+   * 1b. Fetch lightweight network metadata (Z-Score bounds, gene/edge counts) for empty-canvas startup
+   */
+  async function getNetworkMeta() {
+    if (getMode() === "static") {
+      if (staticCache.meta) return staticCache.meta;
+      const net = await initNetwork();
+      const allNodes = Array.isArray(net.nodes) ? net.nodes : [];
+      const allEdges = Array.isArray(net.edges) ? net.edges : [];
+      let minZ = Infinity;
+      let maxZ = -Infinity;
+      let zCount = 0;
+      const connected = new Set();
+
+      for (let i = 0; i < allEdges.length; i++) {
+        const e = allEdges[i];
+        if (!e) continue;
+        const s = String(e.source?.id || e.source || "");
+        const t = String(e.target?.id || e.target || "");
+        if (s) connected.add(s);
+        if (t) connected.add(t);
+        if (e.z_score !== null && e.z_score !== undefined && e.z_score !== "") {
+          const z = Number(e.z_score);
+          if (Number.isFinite(z)) {
+            zCount++;
+            if (z < minZ) minZ = z;
+            if (z > maxZ) maxZ = z;
+          }
+        }
+      }
+
+      const hasZScore = zCount > 0;
+      const roundedMin = hasZScore ? Math.floor(minZ * 100) / 100 : 0;
+      const roundedMax = hasZScore ? Math.ceil(maxZ * 100) / 100 : 1;
+      const effMax = hasZScore ? (roundedMax > roundedMin ? roundedMax : roundedMin + 0.01) : 1;
+      const defThresh = hasZScore ? Math.min(effMax, Math.max(roundedMin, 1)) : 1;
+
+      staticCache.meta = {
+        hasZScore,
+        minZ: roundedMin,
+        maxZ: effMax,
+        defaultThreshold: defThresh,
+        totalGenes: allNodes.length,
+        connectedGenes: connected.size,
+        totalEdges: allEdges.length,
+      };
+      return staticCache.meta;
+    }
+
+    return fetchJson(`${getApiBase()}/api/network/meta`);
+  }
+
+  /**
+   * 1c. Resolve a batch of gene IDs/symbols/MSU IDs into lightweight node summaries
+   */
+  async function resolveNodes(ids) {
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return { resolvedById: {} };
+    }
+
+    if (getMode() === "static") {
+      const lookup = await loadStaticMetadata();
+      const resolvedById = {};
+      ids.forEach((id) => {
+        const key = String(id || "").trim();
+        if (!key) return;
+        const hit = lookupStaticMeta(lookup, key);
+        if (hit) {
+          resolvedById[key] = {
+            id: hit.id || key,
+            originalType: hit.type || hit.originalType || "Gene",
+            symbol: hit.symbol || "",
+            msu_id: hit.msu_id || "",
+            identifier: hit.identifier || "",
+            deg: hit.deg ?? 0,
+          };
+        }
+      });
+      return { resolvedById };
+    }
+
+    return fetchJson(`${getApiBase()}/api/network/nodes/resolve`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids }),
+    });
+  }
+
+  /**
+   * 1d. Query direct database neighbor count for a single node at minZ
+   */
+  async function getNodeNeighborCount(nodeId, minZ = null) {
+    if (!nodeId) return { id: "", count: 0 };
+
+    if (getMode() === "static") {
+      const net = await initNetwork();
+      const idStr = String(nodeId);
+      const nbrs = new Set();
+      const allEdges = Array.isArray(net.edges) ? net.edges : [];
+      for (let i = 0; i < allEdges.length; i++) {
+        const e = allEdges[i];
+        if (!edgeMeetsMinZ(e, minZ)) continue;
+        const s = String(e.source?.id || e.source);
+        const t = String(e.target?.id || e.target);
+        if (s === idStr && t !== idStr) nbrs.add(t);
+        else if (t === idStr && s !== idStr) nbrs.add(s);
+      }
+      return { id: idStr, count: nbrs.size };
+    }
+
+    let url = `${getApiBase()}/api/network/node/${encodeURIComponent(nodeId)}/neighbor-count`;
+    if (minZ !== null && minZ !== undefined && Number.isFinite(Number(minZ))) {
+      url += `?minZ=${encodeURIComponent(Number(minZ))}`;
+    }
+    return fetchJson(url);
+  }
+
+  /**
+   * 1e. Query a target-centered subnetwork on demand
+   */
+  async function querySubnetwork(params) {
+    const {
+      targets = [],
+      depth = 1,
+      connectNeighbors = true,
+      prune = false,
+      minZ = null,
+    } = params || {};
+
+    if (getMode() === "static") {
+      const net = await initNetwork();
+      const allNodes = Array.isArray(net.nodes) ? net.nodes : [];
+      const allEdges = Array.isArray(net.edges) ? net.edges : [];
+
+      const tokenSet = new Set();
+      const tokenMsuSet = new Set();
+      targets.forEach((raw) => {
+        const n = normalizeLookupKey(raw);
+        if (!n) return;
+        tokenSet.add(n);
+        const rap = normalizeRapKey(n);
+        if (rap !== n) tokenSet.add(rap);
+        tokenMsuSet.add(normalizeMsuKey(n));
+        if (n.startsWith("os") && n.length > 3 && !/^os\d{2}[gt]\d+/i.test(n)) {
+          tokenSet.add(n.slice(2));
+        }
+      });
+
+      const nodeById = new Map();
+      const startNodes = new Set();
+      for (let i = 0; i < allNodes.length; i++) {
+        const n = allNodes[i];
+        const id = String(n.id);
+        nodeById.set(id, n);
+        if (staticMatchesTargetToken(n, tokenSet, tokenMsuSet)) {
+          startNodes.add(id);
+        }
+      }
+
+      if (startNodes.size === 0) {
+        return { nodes: [], edges: [], resolvedTargetIds: [] };
+      }
+
+      const adj = new Map();
+      allNodes.forEach((n) => adj.set(String(n.id), []));
+      for (let i = 0; i < allEdges.length; i++) {
+        const e = allEdges[i];
+        if (!edgeMeetsMinZ(e, minZ)) continue;
+        const s = String(e.source?.id || e.source);
+        const t = String(e.target?.id || e.target);
+        if (s === t || !adj.has(s) || !adj.has(t)) continue;
+        adj.get(s).push({ n: t, idx: i });
+        adj.get(t).push({ n: s, idx: i });
+      }
+
+      const keptIndices = new Set();
+      const visited = new Set(startNodes);
+      let layer = new Set(startNodes);
+      const effDepth = Math.max(0, parseInt(depth, 10) || 0);
+
+      for (let d = 0; d < effDepth; d++) {
+        if (layer.size === 0) break;
+        const nextLayer = new Set();
+        layer.forEach((nid) => {
+          const entries = adj.get(nid) || [];
+          for (let j = 0; j < entries.length; j++) {
+            const entry = entries[j];
+            if (!connectNeighbors) keptIndices.add(entry.idx);
+            if (!visited.has(entry.n)) {
+              visited.add(entry.n);
+              nextLayer.add(entry.n);
+            }
+          }
+        });
+        layer = nextLayer;
+      }
+
+      if (connectNeighbors) {
+        visited.forEach((nid) => {
+          const entries = adj.get(nid) || [];
+          for (let j = 0; j < entries.length; j++) {
+            if (visited.has(entries[j].n)) keptIndices.add(entries[j].idx);
+          }
+        });
+      }
+
+      if (prune && keptIndices.size > 0) {
+        const localAdj = new Map();
+        const edgeEndpoints = new Map();
+        keptIndices.forEach((idx) => {
+          const e = allEdges[idx];
+          const s = String(e.source?.id || e.source);
+          const t = String(e.target?.id || e.target);
+          if (!localAdj.has(s)) localAdj.set(s, new Set());
+          if (!localAdj.has(t)) localAdj.set(t, new Set());
+          localAdj.get(s).add(t);
+          localAdj.get(t).add(s);
+          edgeEndpoints.set(idx, [s, t]);
+        });
+        const queue = [];
+        localAdj.forEach((nbrs, id) => {
+          if (nbrs.size === 1 && !startNodes.has(id)) queue.push(id);
+        });
+        const removed = new Set();
+        while (queue.length > 0) {
+          const u = queue.shift();
+          removed.add(u);
+          const nbrs = localAdj.get(u);
+          if (!nbrs) continue;
+          nbrs.forEach((v) => {
+            if (removed.has(v)) return;
+            const vn = localAdj.get(v);
+            vn.delete(u);
+            if (vn.size === 1 && !startNodes.has(v)) queue.push(v);
+          });
+        }
+        Array.from(keptIndices).forEach((idx) => {
+          const [s, t] = edgeEndpoints.get(idx);
+          if (removed.has(s) || removed.has(t)) keptIndices.delete(idx);
+        });
+      }
+
+      const connectedIds = new Set();
+      const outEdges = [];
+      keptIndices.forEach((idx) => {
+        const e = allEdges[idx];
+        const s = String(e.source?.id || e.source);
+        const t = String(e.target?.id || e.target);
+        connectedIds.add(s);
+        connectedIds.add(t);
+        outEdges.push({
+          source: s,
+          target: t,
+          weight: e.weight,
+          z_score: e.z_score ?? null,
+          sign: e.sign || null,
+          has_interacts: e.has_interacts !== false,
+          has_regulates: false,
+        });
+      });
+
+      const outNodes = [];
+      const pushed = new Set();
+      const pushNode = (id, isRogue) => {
+        if (pushed.has(id)) return;
+        const base = nodeById.get(id);
+        if (!base) return;
+        pushed.add(id);
+        outNodes.push({
+          ...base,
+          x: null,
+          y: null,
+          isTarget: startNodes.has(id),
+          isRogue,
+        });
+      };
+      connectedIds.forEach((id) => pushNode(id, false));
+      startNodes.forEach((id) => {
+        if (!connectedIds.has(id)) pushNode(id, true);
+      });
+
+      return { nodes: outNodes, edges: outEdges, resolvedTargetIds: Array.from(startNodes) };
+    }
+
+    const raw = await fetchJson(`${getApiBase()}/api/network/subnetwork`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ targets, depth, connectNeighbors, prune, minZ }),
+    });
+    return unpackCompactNetwork(raw);
+  }
+
+  /**
+   * 1f. Expand a single node by fetching its missing 1st-degree neighbors (and optional cross-edges)
+   */
+  async function expandNode(params) {
+    const {
+      nodeId,
+      existingNodeIds = [],
+      minZ = null,
+      connectNeighbors = true,
+    } = params || {};
+
+    if (!nodeId) return { nodes: [], edges: [] };
+
+    if (getMode() === "static") {
+      const net = await initNetwork();
+      const idStr = String(nodeId);
+      const existingSet = new Set(existingNodeIds.map(String));
+      existingSet.add(idStr);
+      const allNodes = Array.isArray(net.nodes) ? net.nodes : [];
+      const allEdges = Array.isArray(net.edges) ? net.edges : [];
+      const nodeById = new Map(allNodes.map((n) => [String(n.id), n]));
+
+      const newNeighborIds = new Set();
+      const edgeMap = new Map();
+      const addEdge = (e, s, t) => {
+        const key = s < t ? `${s}|${t}` : `${t}|${s}`;
+        if (!edgeMap.has(key)) {
+          edgeMap.set(key, {
+            source: s,
+            target: t,
+            weight: e.weight,
+            z_score: e.z_score ?? null,
+            sign: e.sign || null,
+            has_interacts: e.has_interacts !== false,
+            has_regulates: false,
+          });
+        }
+      };
+
+      for (let i = 0; i < allEdges.length; i++) {
+        const e = allEdges[i];
+        if (!edgeMeetsMinZ(e, minZ)) continue;
+        const s = String(e.source?.id || e.source);
+        const t = String(e.target?.id || e.target);
+        if (s === idStr && t !== idStr) {
+          addEdge(e, s, t);
+          if (!existingSet.has(t)) newNeighborIds.add(t);
+        } else if (t === idStr && s !== idStr) {
+          addEdge(e, s, t);
+          if (!existingSet.has(s)) newNeighborIds.add(s);
+        }
+      }
+
+      if (connectNeighbors && newNeighborIds.size > 0) {
+        const allWorking = new Set(existingSet);
+        newNeighborIds.forEach((id) => allWorking.add(id));
+        for (let i = 0; i < allEdges.length; i++) {
+          const e = allEdges[i];
+          if (!edgeMeetsMinZ(e, minZ)) continue;
+          const s = String(e.source?.id || e.source);
+          const t = String(e.target?.id || e.target);
+          if ((newNeighborIds.has(s) && allWorking.has(t)) || (newNeighborIds.has(t) && allWorking.has(s))) {
+            addEdge(e, s, t);
+          }
+        }
+      }
+
+      const outNodes = [];
+      newNeighborIds.forEach((id) => {
+        const base = nodeById.get(id);
+        if (base) outNodes.push({ ...base, x: null, y: null, isRogue: false });
+      });
+
+      return { nodes: outNodes, edges: Array.from(edgeMap.values()) };
+    }
+
+    return fetchJson(`${getApiBase()}/api/network/expand`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ nodeId, existingNodeIds, minZ, connectNeighbors }),
+    });
+  }
+
+  /**
+   * 1g. Returns connected gene IDs from the static demo global network at minZ (static mode helper for ORA)
+   */
+  async function getGlobalNetworkGenes(minZ = null) {
+    if (getMode() !== "static") return [];
+    const net = await initNetwork();
+    const allEdges = Array.isArray(net.edges) ? net.edges : [];
+    const geneSet = new Set();
+    for (let i = 0; i < allEdges.length; i++) {
+      const e = allEdges[i];
+      if (!edgeMeetsMinZ(e, minZ)) continue;
+      const s = String(e.source?.id || e.source || "").trim();
+      const t = String(e.target?.id || e.target || "").trim();
+      if (s) geneSet.add(s);
+      if (t) geneSet.add(t);
+    }
+    return Array.from(geneSet);
   }
 
   /**
@@ -663,6 +1104,12 @@
     getMode,
     isDemoMode,
     initNetwork,
+    getNetworkMeta,
+    resolveNodes,
+    getNodeNeighborCount,
+    querySubnetwork,
+    expandNode,
+    getGlobalNetworkGenes,
     getClusters,
     getNodeMetadata,
     getNodesMetadataBatch,
